@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROBOT_SIGNAL_TIMEOUT_SECONDS = 5.0
 STATUS_SEND_INTERVAL_SECONDS = 0.5
+CONTROL_TIMEOUT_SECONDS = 60.0
 
 
 class Settings(BaseSettings):
