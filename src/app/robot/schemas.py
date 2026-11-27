@@ -17,6 +17,12 @@ class MotorAction(StrEnum):
     BACKWARD_RIGHT = "backward_right"
 
 
+class RobotMode(StrEnum):
+    MANUAL = "manual"
+    SWITCHING = "switching"
+    AUTO = "auto"
+
+
 class MotorCommand(BaseModel):
     type: Literal["motor_command"]
     command: MotorAction
