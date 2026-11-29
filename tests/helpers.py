@@ -8,9 +8,13 @@ from app.robot.service import RobotControlState
 from app.web.router import receive_motor_command
 
 
-def run_commands(messages, connection, control=None):
-    control = control or RobotControlState(timeout_seconds=60.0)
-    websocket = SimpleNamespace(
+def fake_db(*users):
+    cursor = SimpleNamespace(fetchone=AsyncMock(side_effect=users))
+    return SimpleNamespace(execute=AsyncMock(return_value=cursor))
+
+
+def fake_websocket(messages, connection, control):
+    return SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
                 robot_connection=connection,
@@ -18,7 +22,14 @@ def run_commands(messages, connection, control=None):
             )
         ),
         accept=AsyncMock(),
+        close=AsyncMock(),
         receive_json=AsyncMock(side_effect=[*messages, WebSocketDisconnect()]),
     )
-    asyncio.run(receive_motor_command(websocket))
+
+
+def run_commands(messages, connection, control=None):
+    control = control or RobotControlState(timeout_seconds=60.0)
+    websocket = fake_websocket(messages, connection, control)
+    conn = fake_db({"id": 1, "username": "jisoo"})
+    asyncio.run(receive_motor_command(websocket, conn=conn, token="session-token"))
     websocket.accept.assert_awaited_once()
