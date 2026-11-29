@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env")
 
     DATABASE_URL: SecretStr
-    COOKIE_SECURE: bool = False
+    COOKIE_SECURE: bool = True
     CORS_ORIGINS: list[str] = []
 
 
