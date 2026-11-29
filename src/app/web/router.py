@@ -1,11 +1,18 @@
 import asyncio
 import logging
 from json import JSONDecodeError
+from time import monotonic
+from typing import Annotated
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Cookie, Depends, WebSocket, WebSocketDisconnect, status
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow
 from pydantic import ValidationError
 
-from app.config import STATUS_SEND_INTERVAL_SECONDS
+from app.auth import service as auth_service
+from app.auth.config import SESSION_COOKIE_NAME
+from app.config import SESSION_RECHECK_SECONDS, STATUS_SEND_INTERVAL_SECONDS
+from app.database import get_db
 from app.robot.schemas import MotorCommand
 from app.robot.service import (
     RobotConnection,
@@ -17,8 +24,6 @@ from app.web.schemas import RobotConnectionStatus, WebMotorCommand
 
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error")
-
-TEMP_USER_ID = "temp-user"
 
 
 @router.websocket("/ws/robot-status")
@@ -48,12 +53,23 @@ async def provide_robot_status(websocket: WebSocket) -> None:
 
 
 @router.websocket("/ws/robot-command")
-async def receive_motor_command(websocket: WebSocket) -> None:
+async def receive_motor_command(
+    websocket: WebSocket,
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+    token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+) -> None:
     connection: RobotConnection = websocket.app.state.robot_connection
     control: RobotControlState = websocket.app.state.robot_control
+
+    user = await auth_service.check_session(conn, token) if token else None
+    if user is None:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     await websocket.accept()
 
-    user_id = TEMP_USER_ID
+    user_id = user["username"]
+    checked_at = monotonic()
     control.acquire(user_id)
 
     try:
@@ -63,6 +79,12 @@ async def receive_motor_command(websocket: WebSocket) -> None:
                 request = WebMotorCommand.model_validate(data)
             except (JSONDecodeError, KeyError, ValidationError):
                 continue
+
+            if monotonic() - checked_at >= SESSION_RECHECK_SECONDS:
+                if await auth_service.get_user_by_session(conn, token) is None:
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                    return
+                checked_at = monotonic()
 
             if not control.acquire(user_id):
                 continue
