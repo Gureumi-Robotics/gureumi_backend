@@ -6,7 +6,7 @@ from typing import Callable, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from app.robot.schemas import JetsonHeartbeat, MotorCommand, RobotMode
+from app.robot.schemas import JetsonHeartbeat, ModeCommand, MotorCommand, RobotMode
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -144,7 +144,7 @@ class RobotConnection:
         if self._socket is websocket:
             self._socket = None
 
-    async def send_command(self, command: MotorCommand) -> None:
+    async def send_command(self, command: MotorCommand | ModeCommand) -> None:
         async with self._send_lock:
             socket = self._socket
             if socket is None:

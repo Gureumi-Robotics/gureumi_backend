@@ -26,3 +26,14 @@ class RobotMode(StrEnum):
 class MotorCommand(BaseModel):
     type: Literal["motor_command"]
     command: MotorAction
+
+
+class ModeCommand(BaseModel):
+    type: Literal["mode_command"]
+    mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+
+
+class ModeResult(BaseModel):
+    type: Literal["mode_result"]
+    mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+    result: Literal["ok", "fail"]
