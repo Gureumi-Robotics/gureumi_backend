@@ -1,14 +1,22 @@
 import asyncio
 import logging
 from json import JSONDecodeError
+from time import monotonic
+from typing import Annotated
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Cookie, Depends, WebSocket, WebSocketDisconnect, status
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow
 from pydantic import ValidationError
 
-from app.config import STATUS_SEND_INTERVAL_SECONDS
+from app.auth import service as auth_service
+from app.auth.config import SESSION_COOKIE_NAME
+from app.config import SESSION_RECHECK_SECONDS, STATUS_SEND_INTERVAL_SECONDS
+from app.database import get_db
 from app.robot.schemas import MotorCommand
 from app.robot.service import (
     RobotConnection,
+    RobotControlState,
     RobotSignalState,
     RobotUnavailableError,
 )
@@ -21,11 +29,15 @@ logger = logging.getLogger("uvicorn.error")
 @router.websocket("/ws/robot-status")
 async def provide_robot_status(websocket: WebSocket) -> None:
     state: RobotSignalState = websocket.app.state.robot_signal
+    control: RobotControlState = websocket.app.state.robot_control
     await websocket.accept()
 
     try:
         while True:
-            message = RobotConnectionStatus(jetson_status=state.current_status())
+            message = RobotConnectionStatus(
+                jetson_status=state.current_status(),
+                control_holder=control.holder(),
+            )
             await websocket.send_json(message.model_dump())
 
             try:
@@ -41,9 +53,24 @@ async def provide_robot_status(websocket: WebSocket) -> None:
 
 
 @router.websocket("/ws/robot-command")
-async def receive_motor_command(websocket: WebSocket) -> None:
+async def receive_motor_command(
+    websocket: WebSocket,
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+    token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+) -> None:
     connection: RobotConnection = websocket.app.state.robot_connection
+    control: RobotControlState = websocket.app.state.robot_control
+
+    user = await auth_service.check_session(conn, token) if token else None
+    if user is None:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     await websocket.accept()
+
+    user_id = user["username"]
+    checked_at = monotonic()
+    control.acquire(user_id)
 
     try:
         while True:
@@ -51,6 +78,15 @@ async def receive_motor_command(websocket: WebSocket) -> None:
                 data = await websocket.receive_json()
                 request = WebMotorCommand.model_validate(data)
             except (JSONDecodeError, KeyError, ValidationError):
+                continue
+
+            if monotonic() - checked_at >= SESSION_RECHECK_SECONDS:
+                if await auth_service.get_user_by_session(conn, token) is None:
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                    return
+                checked_at = monotonic()
+
+            if not control.acquire(user_id):
                 continue
 
             if request.command == "stop":
@@ -64,3 +100,5 @@ async def receive_motor_command(websocket: WebSocket) -> None:
                 continue
     except (WebSocketDisconnect, OSError):
         return
+    finally:
+        control.release(user_id)
