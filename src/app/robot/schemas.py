@@ -10,6 +10,11 @@ class JetsonHeartbeat(BaseModel):
 
 class MotorAction(StrEnum):
     FORWARD = "forward"
+    FORWARD_LEFT = "forward_left"
+    FORWARD_RIGHT = "forward_right"
+    BACKWARD = "backward"
+    BACKWARD_LEFT = "backward_left"
+    BACKWARD_RIGHT = "backward_right"
 
 
 class MotorCommand(BaseModel):

@@ -62,3 +62,15 @@ def test_invalid_command_and_unavailable_robot_do_not_close_web_connection():
         connection,
     )
     assert connection.send_command.await_count == 2
+
+
+@pytest.mark.parametrize("command", [
+    "forward", "forward_left", "forward_right",
+    "backward", "backward_left", "backward_right",
+])
+def test_all_movement_commands_reach_robot_unchanged(command):
+    connection = SimpleNamespace(send_command=AsyncMock())
+    message = {"type": "motor_command", "command": command}
+    run_commands([message], connection)
+    connection.send_command.assert_awaited_once()
+    assert connection.send_command.await_args.args[0].model_dump(mode="json") == message
