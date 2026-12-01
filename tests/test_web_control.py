@@ -58,8 +58,9 @@ def test_command_socket_rejects_without_valid_session():
 
     asyncio.run(receive_motor_command(websocket, conn=fake_db(None), token="expired"))
 
+    websocket.accept.assert_awaited_once()
     websocket.close.assert_awaited_once()
-    websocket.accept.assert_not_awaited()
+    assert websocket.close.await_args.kwargs["code"] == 1008
     assert control.holder() is None
 
 
@@ -106,8 +107,9 @@ def test_command_socket_reads_session_cookie():
             ):
                 assert app.state.robot_control.holder() == "jisoo"
 
-            with pytest.raises(WebSocketDisconnect):
-                with client.websocket_connect("/ws/robot-command"):
-                    pass
+            with pytest.raises(WebSocketDisconnect) as rejected:
+                with client.websocket_connect("/ws/robot-command") as socket:
+                    socket.receive_text()
+            assert rejected.value.code == 1008
     finally:
         app.dependency_overrides.clear()
