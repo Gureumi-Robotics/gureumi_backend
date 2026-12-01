@@ -77,12 +77,12 @@ async def receive_motor_command(
     control: RobotControlState = websocket.app.state.robot_control
     mode: RobotModeState = websocket.app.state.robot_mode
 
+    await websocket.accept()
+
     user = await auth_service.check_session(conn, token) if token else None
     if user is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
-
-    await websocket.accept()
 
     user_id = user["username"]
     checked_at = monotonic()
