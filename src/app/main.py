@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth.router import router as auth_router
 from app.config import (
     CONTROL_TIMEOUT_SECONDS,
+    MODE_SWITCH_TIMEOUT_SECONDS,
     ROBOT_SIGNAL_TIMEOUT_SECONDS,
     settings,
 )
@@ -13,6 +14,7 @@ from app.robot.router import router as robot_router
 from app.robot.service import (
     RobotConnection,
     RobotControlState,
+    RobotModeState,
     RobotSignalState,
 )
 from app.web.router import router as web_router
@@ -26,6 +28,9 @@ async def lifespan(app: FastAPI):
     app.state.robot_connection = RobotConnection()
     app.state.robot_control = RobotControlState(
         timeout_seconds=CONTROL_TIMEOUT_SECONDS
+    )
+    app.state.robot_mode = RobotModeState(
+        switch_timeout_seconds=MODE_SWITCH_TIMEOUT_SECONDS
     )
     yield
 

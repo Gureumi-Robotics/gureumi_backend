@@ -13,10 +13,11 @@ from app.auth import service as auth_service
 from app.auth.config import SESSION_COOKIE_NAME
 from app.config import SESSION_RECHECK_SECONDS, STATUS_SEND_INTERVAL_SECONDS
 from app.database import get_db
-from app.robot.schemas import MotorCommand
+from app.robot.schemas import ModeCommand, MotorCommand
 from app.robot.service import (
     RobotConnection,
     RobotControlState,
+    RobotModeState,
     RobotSignalState,
     RobotUnavailableError,
 )
@@ -26,10 +27,23 @@ router = APIRouter()
 logger = logging.getLogger("uvicorn.error")
 
 
+async def start_mode_switch(
+    mode: RobotModeState, connection: RobotConnection, command: ModeCommand
+) -> None:
+    if not mode.start_switch(command.mode):
+        return
+
+    try:
+        await connection.send_command(command)
+    except RobotUnavailableError:
+        mode.fail()
+
+
 @router.websocket("/ws/robot-status")
 async def provide_robot_status(websocket: WebSocket) -> None:
     state: RobotSignalState = websocket.app.state.robot_signal
     control: RobotControlState = websocket.app.state.robot_control
+    mode: RobotModeState = websocket.app.state.robot_mode
     await websocket.accept()
 
     try:
@@ -37,6 +51,7 @@ async def provide_robot_status(websocket: WebSocket) -> None:
             message = RobotConnectionStatus(
                 jetson_status=state.current_status(),
                 control_holder=control.holder(),
+                mode=mode.current(),
             )
             await websocket.send_json(message.model_dump())
 
@@ -60,13 +75,14 @@ async def receive_motor_command(
 ) -> None:
     connection: RobotConnection = websocket.app.state.robot_connection
     control: RobotControlState = websocket.app.state.robot_control
+    mode: RobotModeState = websocket.app.state.robot_mode
+
+    await websocket.accept()
 
     user = await auth_service.check_session(conn, token) if token else None
     if user is None:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
-
-    await websocket.accept()
 
     user_id = user["username"]
     checked_at = monotonic()
@@ -76,8 +92,19 @@ async def receive_motor_command(
         while True:
             try:
                 data = await websocket.receive_json()
-                request = WebMotorCommand.model_validate(data)
-            except (JSONDecodeError, KeyError, ValidationError):
+            except (JSONDecodeError, KeyError):
+                continue
+
+            is_mode_command = (
+                isinstance(data, dict) and data.get("type") == "mode_command"
+            )
+            try:
+                request = (
+                    ModeCommand.model_validate(data)
+                    if is_mode_command
+                    else WebMotorCommand.model_validate(data)
+                )
+            except ValidationError:
                 continue
 
             if monotonic() - checked_at >= SESSION_RECHECK_SECONDS:
@@ -87,6 +114,10 @@ async def receive_motor_command(
                 checked_at = monotonic()
 
             if not control.acquire(user_id):
+                continue
+
+            if is_mode_command:
+                await start_mode_switch(mode, connection, request)
                 continue
 
             if request.command == "stop":

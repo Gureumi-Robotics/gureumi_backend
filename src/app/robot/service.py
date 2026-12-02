@@ -6,7 +6,7 @@ from typing import Callable, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from app.robot.schemas import JetsonHeartbeat, MotorCommand
+from app.robot.schemas import JetsonHeartbeat, ModeCommand, MotorCommand, RobotMode
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -38,6 +38,92 @@ class RobotSignalState:
         return 1 if elapsed < self.timeout_seconds else 0
 
 
+class RobotModeState:
+    def __init__(
+        self,
+        switch_timeout_seconds: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if not math.isfinite(switch_timeout_seconds) or switch_timeout_seconds <= 0:
+            raise ValueError("switch_timeout_seconds must be a positive finite number")
+
+        self.switch_timeout_seconds = switch_timeout_seconds
+        self._clock = clock
+        self._mode = RobotMode.MANUAL
+        self._target: RobotMode | None = None
+        self._started_at: float | None = None
+
+    def current(self) -> RobotMode:
+        self._expire_switch()
+
+        return RobotMode.SWITCHING if self._target is not None else self._mode
+
+    def is_manual(self) -> bool:
+        return self.current() is RobotMode.MANUAL
+
+    def start_switch(self, target: RobotMode) -> bool:
+        self._expire_switch()
+
+        if target not in (RobotMode.MANUAL, RobotMode.AUTO):
+            return False
+
+        if self._target is not None or self._mode is target:
+            return False
+
+        self._target = target
+        self._started_at = self._clock()
+        logger.info("robot.mode_switch_started from=%s to=%s", self._mode, target)
+
+        return True
+
+    def confirm(self, mode: RobotMode) -> bool:
+        self._expire_switch()
+
+        if self._target is not mode:
+            return False
+
+        self._mode = mode
+        self._clear_switch()
+        logger.info("robot.mode_switch_confirmed mode=%s", mode)
+
+        return True
+
+    def fail(self) -> bool:
+        self._expire_switch()
+
+        if self._target is None:
+            return False
+
+        logger.info(
+            "robot.mode_switch_failed target=%s mode=%s", self._target, self._mode
+        )
+        self._clear_switch()
+
+        return True
+
+    def reset(self) -> None:
+        logger.info("robot.mode_reset mode=%s target=%s", self._mode, self._target)
+        self._mode = RobotMode.MANUAL
+        self._clear_switch()
+
+    def _clear_switch(self) -> None:
+        self._target = None
+        self._started_at = None
+
+    def _expire_switch(self) -> None:
+        if self._started_at is None:
+            return
+
+        elapsed = self._clock() - self._started_at
+        if elapsed < self.switch_timeout_seconds:
+            return
+
+        logger.info(
+            "robot.mode_switch_timeout target=%s mode=%s", self._target, self._mode
+        )
+        self._clear_switch()
+
+
 class RobotUnavailableError(Exception):
     pass
 
@@ -58,7 +144,7 @@ class RobotConnection:
         if self._socket is websocket:
             self._socket = None
 
-    async def send_command(self, command: MotorCommand) -> None:
+    async def send_command(self, command: MotorCommand | ModeCommand) -> None:
         async with self._send_lock:
             socket = self._socket
             if socket is None:
