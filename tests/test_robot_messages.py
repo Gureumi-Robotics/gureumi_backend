@@ -23,7 +23,7 @@ def run_messages(messages, mode) -> RobotSignalState:
         close=AsyncMock(),
         receive_json=AsyncMock(side_effect=[*messages, WebSocketDisconnect()]),
     )
-    asyncio.run(receive_robot_signal(websocket))
+    asyncio.run(receive_robot_signal(websocket, robot_id=101))
 
     return signal
 
