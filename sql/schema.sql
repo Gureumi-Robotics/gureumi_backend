@@ -17,3 +17,21 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 호기별 세팅 데이터(반지름, 엔코더 카운터)
+CREATE TABLE IF NOT EXISTS robot_settings
+(
+    robot_id                     INTEGER PRIMARY KEY,
+    wheel_radius_cm              DOUBLE PRECISION NOT NULL CHECK ( wheel_radius_cm > 0 ),
+    left_encoder_per_revolution  DOUBLE PRECISION NOT NULL CHECK (left_encoder_per_revolution > 0),
+    right_encoder_per_revolution DOUBLE PRECISION NOT NULL CHECK (right_encoder_per_revolution > 0)
+
+);
+
+-- 101호기 초기값
+INSERT INTO robot_settings (robot_id,
+                            wheel_radius_cm,
+                            left_encoder_per_revolution,
+                            right_encoder_per_revolution)
+VALUES (101, 8.25, 1320.0, 1320.0)
+ON CONFLICT (robot_id) Do NOTHING;
