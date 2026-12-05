@@ -11,6 +11,7 @@ from app.config import (
     settings,
 )
 from app.robot.router import router as robot_router
+from app.robot.http_router import router as robot_http_router
 from app.robot.service import (
     RobotConnection,
     RobotControlState,
@@ -45,4 +46,5 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(robot_router)
+app.include_router(robot_http_router)
 app.include_router(web_router)
