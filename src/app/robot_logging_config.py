@@ -35,4 +35,6 @@ class RobotLogHandler(logging.Handler):
             self.handleError(record)
 
 
-robot_logger.addHandler(RobotLogHandler())
+handler = RobotLogHandler()
+handler.setFormatter(logging.Formatter("[%(asctime)s] %(message)s", datefmt="%H:%M:%S"))
+robot_logger.addHandler(handler)
