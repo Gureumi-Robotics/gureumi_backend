@@ -34,4 +34,4 @@ INSERT INTO robot_settings (robot_id,
                             left_encoder_per_revolution,
                             right_encoder_per_revolution)
 VALUES (101, 8.25, 1320.0, 1320.0)
-ON CONFLICT (robot_id) Do NOTHING;
+ON CONFLICT (robot_id) DO NOTHING;
