@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gureumi
+          POSTGRES_PASSWORD: gureumi
+          POSTGRES_DB: gureumi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://gureumi:gureumi@localhost:5432/gureumi
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+
+      - run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      # 서비스 컨테이너는 코드보다 먼저 떠서 schema.sql을 직접 못 읽으므로 여기서 적용
+      - name: Apply schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/schema.sql
+
+      - name: Test
+        run: uv run pytest
