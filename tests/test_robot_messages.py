@@ -28,32 +28,23 @@ def run_messages(messages, mode) -> RobotSignalState:
     return signal
 
 
-def test_mode_result_ok_confirms_the_mode():
+def test_heartbeat_records_status_and_reports_mode():
     mode = MagicMock()
 
-    run_messages([{"type": "mode_result", "mode": "auto", "result": "ok"}], mode)
+    signal = run_messages([{"jetson_status": 1, "mode": "auto"}], mode)
 
+    assert signal.current_status() == 1
     mode.confirm.assert_called_once_with(RobotMode.AUTO)
     mode.fail.assert_not_called()
 
 
-def test_mode_result_fail_keeps_the_previous_mode():
-    mode = MagicMock()
-
-    run_messages([{"type": "mode_result", "mode": "auto", "result": "fail"}], mode)
-
-    mode.fail.assert_called_once()
-    mode.confirm.assert_not_called()
-
-
-def test_heartbeat_is_still_recorded():
+def test_heartbeat_without_mode_is_ignored():
     mode = MagicMock()
 
     signal = run_messages([{"jetson_status": 1}], mode)
 
-    assert signal.current_status() == 1
+    assert signal.current_status() == 0
     mode.confirm.assert_not_called()
-    mode.fail.assert_not_called()
 
 
 def test_broken_messages_are_ignored_and_connection_stays_open():
@@ -61,16 +52,16 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
 
     signal = run_messages(
         [
-            {"type": "mode_result", "mode": "auto"},
+            {"jetson_status": 1, "mode": "switching"},
             {"type": "unknown"},
             ["not", "a", "dict"],
-            {"jetson_status": 1},
+            {"jetson_status": 1, "mode": "manual"},
         ],
         mode,
     )
 
     assert signal.current_status() == 1
-    mode.confirm.assert_not_called()
+    mode.confirm.assert_called_once_with(RobotMode.MANUAL)
     mode.fail.assert_not_called()
 
 

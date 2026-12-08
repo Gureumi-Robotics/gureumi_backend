@@ -4,10 +4,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class JetsonHeartbeat(BaseModel):
-    jetson_status: int = Field(strict=True, ge=1, le=1)
-
-
 class MotorAction(StrEnum):
     FORWARD = "forward"
     FORWARD_LEFT = "forward_left"
@@ -23,6 +19,11 @@ class RobotMode(StrEnum):
     AUTO = "auto"
 
 
+class JetsonHeartbeat(BaseModel):
+    jetson_status: int = Field(strict=True, ge=1, le=1)
+    mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+
+
 class MotorCommand(BaseModel):
     type: Literal["motor_command"]
     command: MotorAction
@@ -31,9 +32,3 @@ class MotorCommand(BaseModel):
 class ModeCommand(BaseModel):
     type: Literal["mode_command"]
     mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
-
-
-class ModeResult(BaseModel):
-    type: Literal["mode_result"]
-    mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
-    result: Literal["ok", "fail"]
