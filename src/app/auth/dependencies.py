@@ -19,3 +19,12 @@ async def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다.")
 
     return UserResponse.model_validate(user)
+
+
+async def require_admin(
+    user: UserResponse = Depends(get_current_user),
+) -> UserResponse:
+    if user.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "관리자만 사용할 수 있습니다.")
+
+    return user
