@@ -1,22 +1,29 @@
-"""테스트·운영 계정 생성 (회원가입 없음, 관리자가 직접 생성)
+"""계정 생성 (첫 관리자 생성·비상용, 평소에는 사용자 관리 화면에서 추가)
 
-사용법: PYTHONPATH=src uv run python scripts/create_user.py <아이디>
+사용법: PYTHONPATH=src uv run python scripts/create_user.py <아이디> <이름> [--role 역할]
 """
 
+import argparse
 import sys
 from getpass import getpass
+from typing import get_args
 
 import bcrypt
 import psycopg
 
+from app.auth.schemas import Role
 from app.config import settings
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        sys.exit("사용법: PYTHONPATH=src uv run python scripts/create_user.py <아이디>")
+    parser = argparse.ArgumentParser(description="계정 생성")
+    parser.add_argument("username", help="아이디")
+    parser.add_argument("name", help="이름")
+    parser.add_argument(
+        "--role", choices=get_args(Role), default="admin", help="역할 (기본값: admin)"
+    )
+    args = parser.parse_args()
 
-    username = sys.argv[1]
     password = getpass("비밀번호: ")
     if not password:
         sys.exit("비밀번호를 입력해 주세요.")
@@ -26,13 +33,16 @@ def main() -> None:
     try:
         with psycopg.connect(settings.DATABASE_URL.get_secret_value()) as conn:
             conn.execute(
-                "INSERT INTO users (username, password_hash) VALUES (%s, %s)",
-                (username, password_hash),
+                """
+                INSERT INTO users (username, name, role, password_hash)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (args.username, args.name, args.role, password_hash),
             )
     except psycopg.errors.UniqueViolation:
-        sys.exit(f"이미 있는 아이디예요: {username}")
+        sys.exit(f"이미 있는 아이디예요: {args.username}")
 
-    print(f"계정을 만들었어요: {username}")
+    print(f"계정을 만들었어요: {args.username} ({args.role})")
 
 
 if __name__ == "__main__":
