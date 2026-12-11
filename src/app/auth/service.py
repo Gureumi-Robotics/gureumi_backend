@@ -26,7 +26,7 @@ async def authenticate(
     conn: AsyncConnection[DictRow], username: str, password: str
 ) -> DictRow | None:
     cur = await conn.execute(
-        "SELECT id, username, password_hash FROM users WHERE username = %s",
+        "SELECT id, username, name, role, password_hash FROM users WHERE username = %s",
         (username,),
     )
     user = await cur.fetchone()
@@ -56,7 +56,7 @@ async def create_session(conn: AsyncConnection[DictRow], user_id: int) -> str:
 async def check_session(conn: AsyncConnection[DictRow], token: str) -> DictRow | None:
     cur = await conn.execute(
         """
-        SELECT users.id, users.username
+        SELECT users.id, users.username, users.name, users.role
         FROM sessions
         JOIN users ON users.id = sessions.user_id
         WHERE sessions.token_hash = %s
@@ -78,7 +78,7 @@ async def get_user_by_session(
         WHERE sessions.token_hash = %s
           AND sessions.expires_at > now()
           AND users.id = sessions.user_id
-        RETURNING users.id, users.username
+        RETURNING users.id, users.username, users.name, users.role
         """,
         (SESSION_IDLE_MINUTES, hash_token(token)),
     )
