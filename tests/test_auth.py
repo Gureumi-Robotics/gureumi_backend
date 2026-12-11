@@ -3,8 +3,11 @@ import secrets
 import bcrypt
 import psycopg
 import pytest
+from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 
+from app.auth.dependencies import require_admin
+from app.auth.router import router as auth_router
 from app.config import settings
 from app.main import app
 
@@ -81,6 +84,8 @@ async def test_login_me_logout(username):
         me = await client.get("/auth/me")
         assert me.status_code == 200
         assert me.json()["username"] == username
+        assert me.json()["name"] == username
+        assert me.json()["role"] == "viewer"
 
         assert (await client.post("/auth/logout")).status_code == 204
         assert (await client.get("/auth/me")).status_code == 401
@@ -134,3 +139,31 @@ async def test_new_login_ends_previous_session(username):
 
         assert (await first.get("/auth/me")).status_code == 401
         assert (await second.get("/auth/me")).status_code == 200
+
+
+# 관리자 전용 API가 아직 없어 require_admin만 붙인 테스트용 앱 사용
+admin_app = FastAPI()
+admin_app.include_router(auth_router)
+
+
+@admin_app.get("/admin-only")
+async def admin_only(user=Depends(require_admin)):
+    return {"username": user.username}
+
+
+@pytest.mark.anyio
+async def test_require_admin(username):
+    transport = ASGITransport(app=admin_app)
+    async with AsyncClient(transport=transport, base_url="https://test") as client:
+        assert (await client.get("/admin-only")).status_code == 401
+
+        await login(client, username)
+        assert (await client.get("/admin-only")).status_code == 403
+
+        run_sql("UPDATE users SET role = 'admin' WHERE username = %s", (username,))
+        assert (await client.get("/admin-only")).status_code == 200
+
+
+def test_role_must_be_valid(username):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        run_sql("UPDATE users SET role = 'boss' WHERE username = %s", (username,))
