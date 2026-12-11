@@ -27,8 +27,8 @@ def username():
     name = f"test_{secrets.token_hex(4)}"
     password_hash = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()
     run_sql(
-        "INSERT INTO users (username, password_hash) VALUES (%s, %s)",
-        (name, password_hash),
+        "INSERT INTO users (username, name, password_hash) VALUES (%s, %s, %s)",
+        (name, name, password_hash),
     )
     yield name
     run_sql("DELETE FROM users WHERE username = %s", (name,))
