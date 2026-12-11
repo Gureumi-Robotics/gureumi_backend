@@ -163,6 +163,9 @@ async def test_require_admin(username):
         run_sql("UPDATE users SET role = 'admin' WHERE username = %s", (username,))
         assert (await client.get("/admin-only")).status_code == 200
 
+        run_sql("UPDATE users SET role = 'viewer' WHERE username = %s", (username,))
+        assert (await client.get("/admin-only")).status_code == 403
+
 
 def test_role_must_be_valid(username):
     with pytest.raises(psycopg.errors.CheckViolation):
