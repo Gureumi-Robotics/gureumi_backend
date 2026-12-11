@@ -42,13 +42,15 @@ uv run uvicorn app.main:app --app-dir src --reload
 
 ## 계정 생성
 
-회원가입 기능 없으므로 스크립트로 계정 생성
+회원가입 기능 없으므로 첫 관리자는 스크립트로 생성 (이후 사용자는 사용자 관리 화면에서 추가)
 
 ```bash
-PYTHONPATH=src uv run python scripts/create_user.py <아이디>
+PYTHONPATH=src uv run python scripts/create_user.py <아이디> <이름>                  # 관리자
+PYTHONPATH=src uv run python scripts/create_user.py <아이디> <이름> --role operator  # 역할 지정
 ```
 
-실행 후 비밀번호 입력 (화면에 표시되지 않음)
+- 역할: `admin`(관리자), `operator`(운영자), `viewer`(조회자), 기본값 `admin`
+- 실행 후 비밀번호 입력 (화면에 표시되지 않음)
 
 ## 테스트
 
