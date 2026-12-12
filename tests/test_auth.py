@@ -38,7 +38,7 @@ def username():
 
 
 def new_client() -> AsyncClient:
-    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    return AsyncClient(transport=ASGITransport(app=app), base_url="https://test")
 
 
 async def login(client: AsyncClient, username: str, password: str = PASSWORD):
