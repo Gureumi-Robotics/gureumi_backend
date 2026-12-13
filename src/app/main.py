@@ -10,6 +10,7 @@ from app.config import (
     ROBOT_SIGNAL_TIMEOUT_SECONDS,
     settings,
 )
+from app.delivery.router import router as delivery_router
 from app.robot.router import router as robot_router
 from app.robot.http_router import router as robot_http_router
 from app.robot.service import (
@@ -50,3 +51,4 @@ app.include_router(robot_router)
 app.include_router(robot_http_router)
 app.include_router(web_router)
 app.include_router(users_router)
+app.include_router(delivery_router)
