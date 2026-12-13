@@ -28,3 +28,12 @@ async def require_admin(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "관리자만 사용할 수 있습니다.")
 
     return user
+
+
+async def require_operator(
+    user: UserResponse = Depends(get_current_user),
+) -> UserResponse:
+    if user.role not in ("admin", "operator"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "운영자 이상만 사용할 수 있습니다.")
+
+    return user
