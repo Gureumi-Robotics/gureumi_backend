@@ -31,6 +31,7 @@ async def login(
         )
 
     token = await service.create_session(conn, user["id"])
+    await service.record_login(conn, user["id"])
 
     response.set_cookie(
         SESSION_COOKIE_NAME,

@@ -53,6 +53,12 @@ async def create_session(conn: AsyncConnection[DictRow], user_id: int) -> str:
     return token
 
 
+async def record_login(conn: AsyncConnection[DictRow], user_id: int) -> None:
+    await conn.execute(
+        "UPDATE users SET last_login_at = now() WHERE id = %s", (user_id,)
+    )
+
+
 async def check_session(conn: AsyncConnection[DictRow], token: str) -> DictRow | None:
     cur = await conn.execute(
         """
