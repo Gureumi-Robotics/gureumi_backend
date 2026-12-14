@@ -91,6 +91,24 @@ async def test_login_me_logout(username):
         assert (await client.get("/auth/me")).status_code == 401
 
 
+def last_login_at(username: str):
+    row = run_sql("SELECT last_login_at FROM users WHERE username = %s", (username,))
+    assert row is not None
+    return row[0]
+
+
+@pytest.mark.anyio
+async def test_login_records_last_login_at(username):
+    assert last_login_at(username) is None
+
+    async with new_client() as client:
+        await login(client, username, "wrong")
+        assert last_login_at(username) is None
+
+        await login(client, username)
+        assert last_login_at(username) is not None
+
+
 @pytest.mark.anyio
 async def test_logout_invalidates_copied_token(username):
     async with new_client() as client:
