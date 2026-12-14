@@ -118,12 +118,14 @@ def test_command_socket_reads_session_cookie():
 OPERATOR = {"id": 2, "username": "minsu", "role": "operator"}
 GRANTED = {"?column?": 1}
 FORWARD = {"type": "motor_command", "command": "forward"}
+SPEED = {"type": "speed_command", "speed_level": "normal"}
 
 
-def test_command_socket_rejects_without_control_permission():
+@pytest.mark.parametrize("message", [FORWARD, SPEED])
+def test_command_socket_rejects_without_control_permission(message):
     connection = SimpleNamespace(send_command=AsyncMock())
     control = RobotControlState(timeout_seconds=60.0)
-    websocket = fake_websocket([FORWARD], connection, control)
+    websocket = fake_websocket([message], connection, control)
 
     asyncio.run(
         receive_motor_command(websocket, conn=fake_db(OPERATOR, None), token="t")
@@ -134,9 +136,10 @@ def test_command_socket_rejects_without_control_permission():
     assert control.holder() is None
 
 
-def test_operator_with_control_permission_can_send_commands():
+@pytest.mark.parametrize("message", [FORWARD, SPEED])
+def test_operator_with_control_permission_can_send_commands(message):
     connection = SimpleNamespace(send_command=AsyncMock())
-    websocket = fake_websocket([FORWARD], connection, RobotControlState(60.0))
+    websocket = fake_websocket([message], connection, RobotControlState(60.0))
 
     asyncio.run(
         receive_motor_command(websocket, conn=fake_db(OPERATOR, GRANTED), token="t")
@@ -146,13 +149,14 @@ def test_operator_with_control_permission_can_send_commands():
     connection.send_command.assert_awaited_once()
 
 
-def test_revoked_permission_closes_command_socket(monkeypatch):
+@pytest.mark.parametrize("message", [FORWARD, SPEED])
+def test_revoked_permission_closes_command_socket(monkeypatch, message):
     ticks = iter([0.0, 61.0])
     monkeypatch.setattr("app.web.router.monotonic", lambda: next(ticks))
     conn = fake_db(OPERATOR, GRANTED, OPERATOR, None)
     connection = SimpleNamespace(send_command=AsyncMock())
     control = RobotControlState(timeout_seconds=60.0)
-    websocket = fake_websocket([FORWARD], connection, control)
+    websocket = fake_websocket([message], connection, control)
 
     asyncio.run(receive_motor_command(websocket, conn=conn, token="t"))
 

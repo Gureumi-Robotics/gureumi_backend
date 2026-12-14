@@ -29,6 +29,11 @@ class MotorCommand(BaseModel):
     command: MotorAction
 
 
+class SpeedCommand(BaseModel):
+    type: Literal["speed_command"]
+    speed_level: Literal["low", "normal", "high"]
+
+
 class ModeCommand(BaseModel):
     type: Literal["mode_command"]
     mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]

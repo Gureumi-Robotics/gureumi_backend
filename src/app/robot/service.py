@@ -8,7 +8,13 @@ from fastapi import WebSocket, WebSocketDisconnect
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
-from app.robot.schemas import JetsonHeartbeat, ModeCommand, MotorCommand, RobotMode
+from app.robot.schemas import (
+    JetsonHeartbeat,
+    ModeCommand,
+    MotorCommand,
+    RobotMode,
+    SpeedCommand,
+)
 from app.robot_logging_config import robot_logger
 
 
@@ -147,7 +153,9 @@ class RobotConnection:
         if self._socket is websocket:
             self._socket = None
 
-    async def send_command(self, command: MotorCommand | ModeCommand) -> None:
+    async def send_command(
+        self, command: MotorCommand | ModeCommand | SpeedCommand
+    ) -> None:
         async with self._send_lock:
             socket = self._socket
             if socket is None:
