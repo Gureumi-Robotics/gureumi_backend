@@ -8,10 +8,10 @@ import sys
 from getpass import getpass
 from typing import get_args
 
-import bcrypt
 import psycopg
 
 from app.auth.schemas import Role
+from app.auth.service import hash_password
 from app.config import settings
 
 
@@ -28,7 +28,7 @@ def main() -> None:
     if not password:
         sys.exit("비밀번호를 입력해 주세요.")
 
-    password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    password_hash = hash_password(password)
 
     try:
         with psycopg.connect(settings.DATABASE_URL.get_secret_value()) as conn:

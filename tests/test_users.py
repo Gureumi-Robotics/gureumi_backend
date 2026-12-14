@@ -1,3 +1,5 @@
+import secrets
+
 import pytest
 
 from helpers import login, new_client, run_sql
@@ -82,3 +84,72 @@ def test_deleting_creator_keeps_created_user(username, other_username):
 
     row = run_sql("SELECT created_by FROM users WHERE id = %s", (other_id,))
     assert row == (None,)
+
+
+@pytest.fixture
+def new_username():
+    name = f"new_{secrets.token_hex(4)}"
+    yield name
+    run_sql("DELETE FROM users WHERE username = %s", (name,))
+
+
+def new_user(username: str, **fields) -> dict:
+    return {
+        "username": username,
+        "name": "New User",
+        "role": "operator",
+        "password": "new-password",
+        **fields,
+    }
+
+
+@pytest.mark.anyio
+async def test_create_user(username, new_username):
+    set_role(username, "admin")
+    async with new_client() as admin:
+        await login(admin, username)
+        created = await admin.post("/users", json=new_user(new_username))
+        duplicate = await admin.post("/users", json=new_user(new_username))
+
+    assert created.status_code == 201
+    user = created.json()
+    assert user["username"] == new_username
+    assert user["name"] == "New User"
+    assert user["role"] == "operator"
+    assert user["created_by"] == user_id(username)
+    assert user["created_by_name"] == username
+    assert "password" not in user
+    assert "password_hash" not in user
+
+    assert duplicate.status_code == 409
+
+    async with new_client() as client:
+        response = await login(client, new_username, "new-password")
+        assert response.status_code == 200
+
+
+@pytest.mark.anyio
+async def test_create_user_validation(username, new_username):
+    set_role(username, "admin")
+    invalid_bodies = [
+        new_user("has space"),
+        new_user("abc"),
+        new_user("a" * 21),
+        new_user(new_username, name=""),
+        new_user(new_username, password=""),
+        new_user(new_username, role="boss"),
+    ]
+
+    async with new_client() as admin:
+        await login(admin, username)
+        for body in invalid_bodies:
+            assert (await admin.post("/users", json=body)).status_code == 422
+
+
+@pytest.mark.anyio
+async def test_create_user_requires_admin(username, new_username):
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.post("/users", json=new_user(new_username))
+
+    assert response.status_code == 403

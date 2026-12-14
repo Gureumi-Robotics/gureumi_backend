@@ -1,14 +1,14 @@
 import secrets
 
-import bcrypt
 import pytest
 
+from app.auth.service import hash_password
 from helpers import PASSWORD, run_sql
 
 
 def _create_user():
     name = f"test_{secrets.token_hex(4)}"
-    password_hash = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()
+    password_hash = hash_password(PASSWORD)
     run_sql(
         "INSERT INTO users (username, name, password_hash) VALUES (%s, %s, %s)",
         (name, name, password_hash),

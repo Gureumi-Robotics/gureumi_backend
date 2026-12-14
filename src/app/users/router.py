@@ -3,9 +3,10 @@ from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
 from app.auth.dependencies import require_admin
+from app.auth.schemas import UserResponse
 from app.database import get_db
 from app.users import service
-from app.users.schemas import UserDetail, UserListItem
+from app.users.schemas import UserCreate, UserDetail, UserListItem
 
 router = APIRouter(
     prefix="/users",
@@ -34,3 +35,21 @@ async def get_user(user_id: int, conn: AsyncConnection[DictRow] = Depends(get_db
         raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
 
     return user
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=UserDetail,
+    responses={409: {"description": "이미 있는 아이디"}},
+)
+async def create_user(
+    body: UserCreate,
+    admin: UserResponse = Depends(require_admin),
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    user_id = await service.create_user(conn, body, created_by=admin.id)
+    if user_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "이미 있는 아이디입니다.")
+
+    return await service.get_user(conn, user_id)
