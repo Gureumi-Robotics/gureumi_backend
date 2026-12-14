@@ -1,8 +1,19 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 Role = Literal["admin", "operator", "viewer"]
+
+PASSWORD_MAX_BYTES = 72
+
+
+def _check_password_bytes(password: str) -> str:
+    if len(password.encode()) > PASSWORD_MAX_BYTES:
+        raise ValueError(f"비밀번호는 {PASSWORD_MAX_BYTES}바이트 이하여야 합니다.")
+    return password
+
+
+Password = Annotated[str, Field(min_length=1), AfterValidator(_check_password_bytes)]
 
 
 class LoginRequest(BaseModel):

@@ -137,6 +137,8 @@ async def test_create_user_validation(username, new_username):
         new_user("a" * 21),
         new_user(new_username, name=""),
         new_user(new_username, password=""),
+        new_user(new_username, password="a" * 73),
+        new_user(new_username, password="가" * 25),
         new_user(new_username, role="boss"),
     ]
 
@@ -144,6 +146,20 @@ async def test_create_user_validation(username, new_username):
         await login(admin, username)
         for body in invalid_bodies:
             assert (await admin.post("/users", json=body)).status_code == 422
+
+
+@pytest.mark.anyio
+async def test_create_user_with_72_byte_password(username, new_username):
+    set_role(username, "admin")
+    password = "a" * 72
+
+    async with new_client() as admin:
+        await login(admin, username)
+        body = new_user(new_username, password=password)
+        assert (await admin.post("/users", json=body)).status_code == 201
+
+    async with new_client() as client:
+        assert (await login(client, new_username, password)).status_code == 200
 
 
 @pytest.mark.anyio
