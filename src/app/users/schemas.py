@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.auth.schemas import Role, UserResponse
+from app.auth.schemas import Password, Role, UserResponse
 
 
 class UserListItem(UserResponse):
@@ -19,7 +19,7 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=4, max_length=20, pattern=r"^[A-Za-z0-9_]+$")
     name: str = Field(min_length=1, max_length=30)
     role: Role
-    password: str = Field(min_length=1)
+    password: Password
 
 
 class UserUpdate(BaseModel):

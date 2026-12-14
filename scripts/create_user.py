@@ -10,7 +10,7 @@ from typing import get_args
 
 import psycopg
 
-from app.auth.schemas import Role
+from app.auth.schemas import PASSWORD_MAX_BYTES, Role
 from app.auth.service import hash_password
 from app.config import settings
 
@@ -27,6 +27,8 @@ def main() -> None:
     password = getpass("비밀번호: ")
     if not password:
         sys.exit("비밀번호를 입력해 주세요.")
+    if len(password.encode()) > PASSWORD_MAX_BYTES:
+        sys.exit(f"비밀번호는 {PASSWORD_MAX_BYTES}바이트 이하로 입력해 주세요.")
 
     password_hash = hash_password(password)
 
