@@ -18,6 +18,7 @@ from app.robot.service import (
     RobotModeState,
     RobotSignalState,
 )
+from app.users.router import router as users_router
 from app.web.router import router as web_router
 
 
@@ -48,3 +49,4 @@ app.include_router(auth_router)
 app.include_router(robot_router)
 app.include_router(robot_http_router)
 app.include_router(web_router)
+app.include_router(users_router)

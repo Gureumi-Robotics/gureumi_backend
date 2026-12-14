@@ -2,10 +2,32 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import psycopg
 from fastapi import WebSocketDisconnect
+from httpx import ASGITransport, AsyncClient
 
+from app.config import settings
+from app.main import app
 from app.robot.service import RobotControlState, RobotModeState
 from app.web.router import receive_motor_command
+
+PASSWORD = "test-password"
+
+
+def run_sql(query: str, params: tuple = ()) -> tuple | None:
+    with psycopg.connect(settings.DATABASE_URL.get_secret_value()) as conn:
+        cur = conn.execute(query, params)
+        return cur.fetchone() if cur.description else None
+
+
+def new_client() -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app), base_url="https://test")
+
+
+async def login(client: AsyncClient, username: str, password: str = PASSWORD):
+    return await client.post(
+        "/auth/login", json={"username": username, "password": password}
+    )
 
 
 def fake_db(*users):
