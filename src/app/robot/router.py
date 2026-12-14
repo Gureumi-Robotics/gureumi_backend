@@ -8,10 +8,10 @@ from app.robot.service import RobotConnection, RobotModeState, RobotSignalState
 
 from app.robot_logging_config import robot_logger
 
-router = APIRouter()
+router = APIRouter(prefix="/ws")
 
 
-@router.websocket("/ws/robot")
+@router.websocket("/robot")
 async def receive_robot_signal(websocket: WebSocket, robot_id: int) -> None:
     state: RobotSignalState = websocket.app.state.robot_signal
     connection: RobotConnection = websocket.app.state.robot_connection
