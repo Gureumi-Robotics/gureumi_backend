@@ -13,7 +13,7 @@ from app.auth import service as auth_service
 from app.auth.config import SESSION_COOKIE_NAME
 from app.config import ROBOT_ID, SESSION_RECHECK_SECONDS, STATUS_SEND_INTERVAL_SECONDS
 from app.database import get_db
-from app.robot.schemas import ModeCommand, MotorCommand
+from app.robot.schemas import ModeCommand, MotorCommand, SpeedCommand
 from app.robot.service import (
     RobotConnection,
     RobotControlState,
@@ -116,15 +116,17 @@ async def receive_motor_command(
             except (JSONDecodeError, KeyError):
                 continue
 
-            is_mode_command = (
-                isinstance(data, dict) and data.get("type") == "mode_command"
-            )
+            if not isinstance(data, dict):
+                continue
+
             try:
-                request = (
-                    ModeCommand.model_validate(data)
-                    if is_mode_command
-                    else WebMotorCommand.model_validate(data)
-                )
+                match data.get("type"):
+                    case "mode_command":
+                        request = ModeCommand.model_validate(data)
+                    case "speed_command":
+                        request = SpeedCommand.model_validate(data)
+                    case _:
+                        request = WebMotorCommand.model_validate(data)
             except ValidationError:
                 continue
 
@@ -141,8 +143,15 @@ async def receive_motor_command(
             if not control.acquire(user_id):
                 continue
 
-            if is_mode_command:
+            if isinstance(request, ModeCommand):
                 await start_mode_switch(mode, connection, request)
+                continue
+
+            if isinstance(request, SpeedCommand):
+                try:
+                    await connection.send_command(request)
+                except RobotUnavailableError:
+                    continue
                 continue
 
             if request.command == "stop":
