@@ -23,7 +23,7 @@ from app.robot.service import (
 )
 from app.web.schemas import RobotConnectionStatus, WebMotorCommand
 
-router = APIRouter()
+router = APIRouter(prefix="/ws")
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -39,7 +39,7 @@ async def start_mode_switch(
         mode.fail()
 
 
-@router.websocket("/ws/robot-status")
+@router.websocket("/robot-status")
 async def provide_robot_status(websocket: WebSocket) -> None:
     state: RobotSignalState = websocket.app.state.robot_signal
     control: RobotControlState = websocket.app.state.robot_control
@@ -67,7 +67,7 @@ async def provide_robot_status(websocket: WebSocket) -> None:
         return
 
 
-@router.websocket("/ws/robot-command")
+@router.websocket("/robot-command")
 async def receive_motor_command(
     websocket: WebSocket,
     conn: AsyncConnection[DictRow] = Depends(get_db),
