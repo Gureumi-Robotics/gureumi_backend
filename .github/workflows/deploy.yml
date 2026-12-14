@@ -36,7 +36,22 @@ jobs:
           git checkout main
           git pull --ff-only
           /home/ubuntu/.local/bin/uv sync --locked
-          sudo docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < sql/schema.sql
+
+          # 이 스크립트는 ssh stdin으로 들어오므로, 입력 리다이렉트 없이 부르면 psql이 남은 스크립트를 읽어버림 → </dev/null 필수
+          db() { sudo docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q "$@"' sh "$@"; }
+
+          # 기존 DB 구조 변경은 migrations에서 한 번씩만 적용 (schema.sql의 CREATE TABLE IF NOT EXISTS는 기존 테이블을 바꾸지 않음)
+          db -c "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())" </dev/null
+          for f in sql/migrations/*.sql; do
+            v=$(basename "$f")
+            if [ -z "$(db -tAc "SELECT 1 FROM schema_migrations WHERE version = '$v'" </dev/null)" ]; then
+              echo "migrate: $v"
+              db < "$f"
+              db -c "INSERT INTO schema_migrations (version) VALUES ('$v')" </dev/null
+            fi
+          done
+          db < sql/schema.sql
+
           sudo systemctl restart gureumi-backend
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1/docs > /dev/null
           EOF
