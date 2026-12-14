@@ -1,5 +1,11 @@
+import asyncio
+
 from psycopg import AsyncConnection
+from psycopg.errors import UniqueViolation
 from psycopg.rows import DictRow
+
+from app.auth.service import hash_password
+from app.users.schemas import UserCreate
 
 
 async def list_users(conn: AsyncConnection[DictRow]) -> list[DictRow]:
@@ -22,3 +28,24 @@ async def get_user(conn: AsyncConnection[DictRow], user_id: int) -> DictRow | No
         (user_id,),
     )
     return await cur.fetchone()
+
+
+async def create_user(
+    conn: AsyncConnection[DictRow], body: UserCreate, created_by: int
+) -> int | None:
+    password_hash = await asyncio.to_thread(hash_password, body.password)
+    try:
+        cur = await conn.execute(
+            """
+            INSERT INTO users (username, name, role, password_hash, created_by)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (body.username, body.name, body.role, password_hash, created_by),
+        )
+    except UniqueViolation:
+        return None
+
+    row = await cur.fetchone()
+    assert row is not None
+    return row["id"]
