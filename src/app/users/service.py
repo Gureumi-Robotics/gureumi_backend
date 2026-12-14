@@ -5,7 +5,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.rows import DictRow
 
 from app.auth.service import hash_password
-from app.users.schemas import UserCreate
+from app.users.schemas import UserCreate, UserUpdate
 
 
 async def list_users(conn: AsyncConnection[DictRow]) -> list[DictRow]:
@@ -49,3 +49,19 @@ async def create_user(
     row = await cur.fetchone()
     assert row is not None
     return row["id"]
+
+
+async def update_user(
+    conn: AsyncConnection[DictRow], user_id: int, body: UserUpdate
+) -> bool:
+    cur = await conn.execute(
+        """
+        UPDATE users
+        SET name = COALESCE(%s, name),
+            role = COALESCE(%s, role)
+        WHERE id = %s
+        RETURNING id
+        """,
+        (body.name, body.role, user_id),
+    )
+    return await cur.fetchone() is not None

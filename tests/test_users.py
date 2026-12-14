@@ -153,3 +153,79 @@ async def test_create_user_requires_admin(username, new_username):
         response = await client.post("/users", json=new_user(new_username))
 
     assert response.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_update_user(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin:
+        await login(admin, username)
+        renamed = await admin.patch(f"/users/{other_id}", json={"name": "Renamed"})
+        promoted = await admin.patch(f"/users/{other_id}", json={"role": "operator"})
+        not_found = await admin.patch("/users/0", json={"name": "Renamed"})
+
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Renamed"
+    assert renamed.json()["role"] == "viewer"
+
+    assert promoted.status_code == 200
+    assert promoted.json()["name"] == "Renamed"
+    assert promoted.json()["role"] == "operator"
+
+    assert not_found.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_role_change_applies_without_relogin(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin, new_client() as other:
+        await login(admin, username)
+        await login(other, other_username)
+        assert (await other.get("/users")).status_code == 403
+
+        await admin.patch(f"/users/{other_id}", json={"role": "admin"})
+        assert (await other.get("/users")).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_admin_cannot_change_own_role(username):
+    set_role(username, "admin")
+    my_id = user_id(username)
+
+    async with new_client() as admin:
+        await login(admin, username)
+        demote = await admin.patch(f"/users/{my_id}", json={"role": "viewer"})
+        same_role = await admin.patch(f"/users/{my_id}", json={"role": "admin"})
+        rename = await admin.patch(f"/users/{my_id}", json={"name": "Me"})
+
+    assert demote.status_code == 400
+    assert same_role.status_code == 200
+    assert rename.status_code == 200
+    assert rename.json()["role"] == "admin"
+
+
+@pytest.mark.anyio
+async def test_update_user_validation(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin:
+        await login(admin, username)
+        for body in [{"name": ""}, {"name": "a" * 31}, {"role": "boss"}]:
+            response = await admin.patch(f"/users/{other_id}", json=body)
+            assert response.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_update_user_requires_admin(username, other_username):
+    other_id = user_id(other_username)
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.patch(f"/users/{other_id}", json={"name": "Renamed"})
+
+    assert response.status_code == 403

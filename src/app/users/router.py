@@ -6,7 +6,7 @@ from app.auth.dependencies import require_admin
 from app.auth.schemas import UserResponse
 from app.database import get_db
 from app.users import service
-from app.users.schemas import UserCreate, UserDetail, UserListItem
+from app.users.schemas import UserCreate, UserDetail, UserListItem, UserUpdate
 
 router = APIRouter(
     prefix="/users",
@@ -51,5 +51,30 @@ async def create_user(
     user_id = await service.create_user(conn, body, created_by=admin.id)
     if user_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "이미 있는 아이디입니다.")
+
+    return await service.get_user(conn, user_id)
+
+
+@router.patch(
+    "/{user_id}",
+    response_model=UserDetail,
+    responses={
+        400: {"description": "본인 역할 변경"},
+        404: {"description": "없는 사용자"},
+    },
+)
+async def update_user(
+    user_id: int,
+    body: UserUpdate,
+    admin: UserResponse = Depends(require_admin),
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    if user_id == admin.id and body.role not in (None, admin.role):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "본인 역할은 변경할 수 없습니다."
+        )
+
+    if not await service.update_user(conn, user_id, body):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
 
     return await service.get_user(conn, user_id)

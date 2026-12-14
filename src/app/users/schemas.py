@@ -20,3 +20,8 @@ class UserCreate(BaseModel):
     name: str = Field(min_length=1, max_length=30)
     role: Role
     password: str = Field(min_length=1)
+
+
+class UserUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=30)
+    role: Role | None = None
