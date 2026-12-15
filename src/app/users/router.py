@@ -78,3 +78,39 @@ async def update_user(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
 
     return await service.get_user(conn, user_id)
+
+
+@router.post(
+    "/{user_id}/lock",
+    response_model=UserDetail,
+    responses={
+        400: {"description": "본인 계정 잠금"},
+        404: {"description": "없는 사용자"},
+    },
+)
+async def lock_user(
+    user_id: int,
+    admin: UserResponse = Depends(require_admin),
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    if user_id == admin.id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "본인 계정은 잠글 수 없습니다."
+        )
+
+    if not await service.lock_user(conn, user_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
+
+    return await service.get_user(conn, user_id)
+
+
+@router.post(
+    "/{user_id}/unlock",
+    response_model=UserDetail,
+    responses={404: {"description": "없는 사용자"}},
+)
+async def unlock_user(user_id: int, conn: AsyncConnection[DictRow] = Depends(get_db)):
+    if not await service.unlock_user(conn, user_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
+
+    return await service.get_user(conn, user_id)

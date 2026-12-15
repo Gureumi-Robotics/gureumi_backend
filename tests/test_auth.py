@@ -109,6 +109,16 @@ async def test_account_locks_after_max_failures(username):
 
 
 @pytest.mark.anyio
+async def test_auto_lock_ends_existing_session(username):
+    async with new_client() as logged_in, new_client() as attacker:
+        await login(logged_in, username)
+        for _ in range(LOGIN_MAX_FAILURES):
+            await login(attacker, username, "wrong")
+
+        assert (await logged_in.get("/auth/me")).status_code == 401
+
+
+@pytest.mark.anyio
 async def test_failed_login_keeps_admin_lock_reason(username):
     run_sql(
         "UPDATE users SET locked_at = now(), locked_reason = 'admin' WHERE username = %s",
