@@ -21,4 +21,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS deliveries_one_active_per_robot
     ON deliveries (robot_id)
     WHERE status IN ('waiting', 'moving', 'arrived');
 
+GRANT SELECT, INSERT, UPDATE ON TABLE public.deliveries TO gureumi_app;
+GRANT USAGE ON SEQUENCE public.deliveries_id_seq TO gureumi_app;
+
 COMMIT;
