@@ -2,6 +2,7 @@ import secrets
 
 import pytest
 
+from app.auth.config import LOGIN_MAX_FAILURES
 from helpers import login, new_client, run_sql
 
 
@@ -35,7 +36,7 @@ async def test_list_users(username, other_username):
     me = users[username]
     other = users[other_username]
 
-    assert set(me) == {"id", "username", "name", "role", "last_login_at"}
+    assert set(me) == {"id", "username", "name", "role", "last_login_at", "locked_at"}
     assert me["role"] == "admin"
     assert me["last_login_at"] is not None
     assert other["last_login_at"] is None
@@ -68,6 +69,9 @@ async def test_get_user(username, other_username):
     assert other["created_by"] == admin_id
     assert other["created_by_name"] == username
     assert "password_hash" not in other
+
+    assert other["locked_at"] is None
+    assert other["locked_reason"] is None
 
     assert me["created_by"] is None
     assert me["created_by_name"] is None
@@ -245,3 +249,97 @@ async def test_update_user_requires_admin(username, other_username):
         response = await client.patch(f"/users/{other_id}", json={"name": "Renamed"})
 
     assert response.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_lock_user(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin, new_client() as other:
+        await login(admin, username)
+        await login(other, other_username)
+
+        locked = await admin.post(f"/users/{other_id}/lock")
+        assert locked.status_code == 200
+        assert locked.json()["locked_at"] is not None
+        assert locked.json()["locked_reason"] == "admin"
+
+        assert (await other.get("/auth/me")).status_code == 401
+        assert (await login(other, other_username)).status_code == 403
+
+        listed = {user["id"]: user for user in (await admin.get("/users")).json()}
+        assert listed[other_id]["locked_at"] is not None
+
+
+@pytest.mark.anyio
+async def test_lock_already_locked_user_keeps_state(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin, new_client() as other:
+        for _ in range(LOGIN_MAX_FAILURES):
+            await login(other, other_username, "wrong")
+        await login(admin, username)
+        before = (await admin.get(f"/users/{other_id}")).json()
+
+        locked = await admin.post(f"/users/{other_id}/lock")
+
+    assert locked.status_code == 200
+    assert locked.json()["locked_at"] == before["locked_at"]
+    assert locked.json()["locked_reason"] == "login_failed"
+
+
+@pytest.mark.anyio
+async def test_unlock_user(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin, new_client() as other:
+        for _ in range(LOGIN_MAX_FAILURES):
+            await login(other, other_username, "wrong")
+        await login(admin, username)
+
+        unlocked = await admin.post(f"/users/{other_id}/unlock")
+        active = await admin.post(f"/users/{other_id}/unlock")
+
+        assert (await login(other, other_username)).status_code == 200
+
+    assert unlocked.status_code == 200
+    assert unlocked.json()["locked_at"] is None
+    assert unlocked.json()["locked_reason"] is None
+    assert active.status_code == 200
+
+    row = run_sql("SELECT failed_login_count FROM users WHERE id = %s", (other_id,))
+    assert row == (0,)
+
+
+@pytest.mark.anyio
+async def test_lock_errors(username):
+    set_role(username, "admin")
+    my_id = user_id(username)
+
+    async with new_client() as admin:
+        await login(admin, username)
+        lock_self = await admin.post(f"/users/{my_id}/lock")
+        lock_missing = await admin.post("/users/0/lock")
+        unlock_missing = await admin.post("/users/0/unlock")
+
+        assert (await admin.get("/auth/me")).status_code == 200
+
+    assert lock_self.status_code == 400
+    assert lock_missing.status_code == 404
+    assert unlock_missing.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_lock_requires_admin(username, other_username):
+    other_id = user_id(other_username)
+
+    async with new_client() as client:
+        await login(client, username)
+        lock = await client.post(f"/users/{other_id}/lock")
+        unlock = await client.post(f"/users/{other_id}/unlock")
+
+    assert lock.status_code == 403
+    assert unlock.status_code == 403

@@ -49,7 +49,7 @@ async def authenticate(
 
 async def record_failed_login(conn: AsyncConnection[DictRow], user_id: int) -> None:
     # 이미 잠긴 계정은 제외 (관리자 잠금 이유 유지)
-    await conn.execute(
+    cur = await conn.execute(
         """
         UPDATE users
         SET failed_login_count = failed_login_count + 1,
@@ -57,9 +57,13 @@ async def record_failed_login(conn: AsyncConnection[DictRow], user_id: int) -> N
             locked_reason =
                 CASE WHEN failed_login_count + 1 >= %(max)s THEN 'login_failed' END
         WHERE id = %(id)s AND locked_at IS NULL
+        RETURNING locked_at
         """,
         {"max": LOGIN_MAX_FAILURES, "id": user_id},
     )
+    row = await cur.fetchone()
+    if row and row["locked_at"] is not None:
+        await delete_user_sessions(conn, user_id)
 
 
 async def create_session(conn: AsyncConnection[DictRow], user_id: int) -> str:
@@ -121,3 +125,7 @@ async def delete_session(conn: AsyncConnection[DictRow], token: str) -> None:
     await conn.execute(
         "DELETE FROM sessions WHERE token_hash = %s", (hash_token(token),)
     )
+
+
+async def delete_user_sessions(conn: AsyncConnection[DictRow], user_id: int) -> None:
+    await conn.execute("DELETE FROM sessions WHERE user_id = %s", (user_id,))

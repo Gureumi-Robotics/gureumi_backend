@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -7,12 +8,14 @@ from app.auth.schemas import Password, Role, UserResponse
 
 class UserListItem(UserResponse):
     last_login_at: datetime | None
+    locked_at: datetime | None
 
 
 class UserDetail(UserListItem):
     created_at: datetime
     created_by: int | None
     created_by_name: str | None
+    locked_reason: Literal["login_failed", "admin"] | None
 
 
 class UserCreate(BaseModel):
