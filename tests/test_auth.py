@@ -1,6 +1,7 @@
 import psycopg
 import pytest
 
+from app.auth.config import LOGIN_MAX_FAILURES
 from helpers import PASSWORD, login, new_client, run_sql
 
 
@@ -64,6 +65,71 @@ async def test_login_records_last_login_at(username):
 
         await login(client, username)
         assert last_login_at(username) is not None
+
+
+def lock_state(username: str):
+    row = run_sql(
+        "SELECT failed_login_count, locked_reason FROM users WHERE username = %s",
+        (username,),
+    )
+    assert row is not None
+    return row
+
+
+@pytest.mark.anyio
+async def test_login_success_resets_failed_count(username):
+    async with new_client() as client:
+        for _ in range(LOGIN_MAX_FAILURES - 1):
+            await login(client, username, "wrong")
+        assert lock_state(username) == (LOGIN_MAX_FAILURES - 1, None)
+
+        assert (await login(client, username)).status_code == 200
+        assert lock_state(username) == (0, None)
+
+        for _ in range(LOGIN_MAX_FAILURES - 1):
+            await login(client, username, "wrong")
+        assert (await login(client, username)).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_account_locks_after_max_failures(username):
+    async with new_client() as client:
+        for _ in range(LOGIN_MAX_FAILURES):
+            assert (await login(client, username, "wrong")).status_code == 401
+        assert lock_state(username) == (LOGIN_MAX_FAILURES, "login_failed")
+
+        response = await login(client, username)
+        assert response.status_code == 403
+        assert "잠겼습니다" in response.json()["detail"]
+        assert "session" not in client.cookies
+        assert (await client.get("/auth/me")).status_code == 401
+
+        assert (await login(client, username, "wrong")).status_code == 401
+        assert lock_state(username) == (LOGIN_MAX_FAILURES, "login_failed")
+
+
+@pytest.mark.anyio
+async def test_failed_login_keeps_admin_lock_reason(username):
+    run_sql(
+        "UPDATE users SET locked_at = now(), locked_reason = 'admin' WHERE username = %s",
+        (username,),
+    )
+
+    async with new_client() as client:
+        for _ in range(LOGIN_MAX_FAILURES):
+            await login(client, username, "wrong")
+
+    assert lock_state(username) == (0, "admin")
+
+
+@pytest.mark.anyio
+async def test_unknown_username_failures_do_not_lock_others(username):
+    async with new_client() as client:
+        for _ in range(LOGIN_MAX_FAILURES):
+            assert (await login(client, "no_such_user", "wrong")).status_code == 401
+
+        assert lock_state(username) == (0, None)
+        assert (await login(client, username)).status_code == 200
 
 
 @pytest.mark.anyio
