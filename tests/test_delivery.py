@@ -1,24 +1,19 @@
 import asyncio
 import secrets
 
-import bcrypt
 import psycopg
 import pytest
 from psycopg.rows import dict_row
 
+from app.auth.service import hash_password
 from app.config import ROBOT_ID, settings
 from app.delivery.service import assign_next_delivery
 from app.main import app
 from app.robot.schemas import JetsonHeartbeat, RobotMode
 from app.robot.service import RobotControlState, RobotModeState, RobotSignalState
-from test_auth import PASSWORD, login, new_client, run_sql
+from helpers import PASSWORD, login, new_client, run_sql
 
 PLACES = {"origin": "물류실", "destination": "카페 라운지"}
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
 
 
 @pytest.fixture
@@ -28,7 +23,7 @@ def make_user():
 
     def make(role: str) -> str:
         name = f"test_{secrets.token_hex(4)}"
-        password_hash = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt()).decode()
+        password_hash = hash_password(PASSWORD)
         run_sql(
             "INSERT INTO users (username, name, role, password_hash) VALUES (%s, %s, %s, %s)",
             (name, name, role, password_hash),
