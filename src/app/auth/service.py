@@ -6,7 +6,7 @@ import bcrypt
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
-from app.auth.config import SESSION_IDLE_MINUTES
+from app.auth.config import LOGIN_MAX_FAILURES, SESSION_IDLE_MINUTES
 
 _DUMMY_HASH = bcrypt.hashpw(b"dummy", bcrypt.gensalt())
 
@@ -30,7 +30,10 @@ async def authenticate(
     conn: AsyncConnection[DictRow], username: str, password: str
 ) -> DictRow | None:
     cur = await conn.execute(
-        "SELECT id, username, name, role, password_hash FROM users WHERE username = %s",
+        """
+        SELECT id, username, name, role, password_hash, locked_at
+        FROM users WHERE username = %s
+        """,
         (username,),
     )
     user = await cur.fetchone()
@@ -38,7 +41,25 @@ async def authenticate(
     password_hash = user["password_hash"].encode() if user else _DUMMY_HASH
     is_valid = await asyncio.to_thread(_check_password, password, password_hash)
 
+    if user and not is_valid:
+        await record_failed_login(conn, user["id"])
+
     return user if user and is_valid else None
+
+
+async def record_failed_login(conn: AsyncConnection[DictRow], user_id: int) -> None:
+    # 이미 잠긴 계정은 제외 (관리자 잠금 이유 유지)
+    await conn.execute(
+        """
+        UPDATE users
+        SET failed_login_count = failed_login_count + 1,
+            locked_at = CASE WHEN failed_login_count + 1 >= %(max)s THEN now() END,
+            locked_reason =
+                CASE WHEN failed_login_count + 1 >= %(max)s THEN 'login_failed' END
+        WHERE id = %(id)s AND locked_at IS NULL
+        """,
+        {"max": LOGIN_MAX_FAILURES, "id": user_id},
+    )
 
 
 async def create_session(conn: AsyncConnection[DictRow], user_id: int) -> str:
@@ -59,7 +80,8 @@ async def create_session(conn: AsyncConnection[DictRow], user_id: int) -> str:
 
 async def record_login(conn: AsyncConnection[DictRow], user_id: int) -> None:
     await conn.execute(
-        "UPDATE users SET last_login_at = now() WHERE id = %s", (user_id,)
+        "UPDATE users SET last_login_at = now(), failed_login_count = 0 WHERE id = %s",
+        (user_id,),
     )
 
 
