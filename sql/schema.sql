@@ -12,7 +12,11 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_login_at TIMESTAMPTZ,
-    created_by    INTEGER REFERENCES users (id) ON DELETE SET NULL
+    created_by    INTEGER REFERENCES users (id) ON DELETE SET NULL,
+    failed_login_count   INTEGER NOT NULL DEFAULT 0,
+    locked_at            TIMESTAMPTZ,
+    locked_reason        TEXT CHECK (locked_reason IN ('login_failed', 'admin')),
+    must_change_password BOOLEAN NOT NULL DEFAULT false
 );
 
 -- 로그인 세션
