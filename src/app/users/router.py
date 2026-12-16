@@ -6,7 +6,13 @@ from app.auth.dependencies import require_admin
 from app.auth.schemas import UserResponse
 from app.database import get_db
 from app.users import service
-from app.users.schemas import UserCreate, UserDetail, UserListItem, UserUpdate
+from app.users.schemas import (
+    PasswordReset,
+    UserCreate,
+    UserDetail,
+    UserListItem,
+    UserUpdate,
+)
 
 router = APIRouter(
     prefix="/users",
@@ -111,6 +117,22 @@ async def lock_user(
 )
 async def unlock_user(user_id: int, conn: AsyncConnection[DictRow] = Depends(get_db)):
     if not await service.unlock_user(conn, user_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
+
+    return await service.get_user(conn, user_id)
+
+
+@router.post(
+    "/{user_id}/password-reset",
+    response_model=UserDetail,
+    responses={404: {"description": "없는 사용자"}},
+)
+async def reset_password(
+    user_id: int,
+    body: PasswordReset,
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    if not await service.reset_password(conn, user_id, body.password):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
 
     return await service.get_user(conn, user_id)

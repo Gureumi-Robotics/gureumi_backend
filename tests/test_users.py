@@ -72,6 +72,7 @@ async def test_get_user(username, other_username):
 
     assert other["locked_at"] is None
     assert other["locked_reason"] is None
+    assert other["must_change_password"] is False
 
     assert me["created_by"] is None
     assert me["created_by_name"] is None
@@ -122,6 +123,7 @@ async def test_create_user(username, new_username):
     assert user["role"] == "operator"
     assert user["created_by"] == user_id(username)
     assert user["created_by_name"] == username
+    assert user["must_change_password"] is True
     assert "password" not in user
     assert "password_hash" not in user
 
@@ -343,3 +345,53 @@ async def test_lock_requires_admin(username, other_username):
 
     assert lock.status_code == 403
     assert unlock.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_reset_password(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+
+    async with new_client() as admin, new_client() as other:
+        await login(admin, username)
+        await login(other, other_username)
+
+        reset = await admin.post(
+            f"/users/{other_id}/password-reset", json={"password": "reset-password"}
+        )
+        assert reset.status_code == 200
+        assert reset.json()["must_change_password"] is True
+
+        assert (await other.get("/auth/me")).status_code == 401
+        assert (await login(other, other_username)).status_code == 401
+        response = await login(other, other_username, "reset-password")
+        assert response.status_code == 200
+
+
+@pytest.mark.anyio
+async def test_reset_password_errors(username, other_username):
+    set_role(username, "admin")
+    other_id = user_id(other_username)
+    url = f"/users/{other_id}/password-reset"
+
+    async with new_client() as admin:
+        await login(admin, username)
+        missing = await admin.post("/users/0/password-reset", json={"password": "pw"})
+        for password in ["", "a" * 73]:
+            response = await admin.post(url, json={"password": password})
+            assert response.status_code == 422
+
+    assert missing.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_reset_password_requires_admin(username, other_username):
+    other_id = user_id(other_username)
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.post(
+            f"/users/{other_id}/password-reset", json={"password": "pw"}
+        )
+
+    assert response.status_code == 403
