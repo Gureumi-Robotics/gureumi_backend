@@ -24,7 +24,7 @@ async def get_user(conn: AsyncConnection[DictRow], user_id: int) -> DictRow | No
         SELECT users.id, users.username, users.name, users.role,
                users.last_login_at, users.created_at, users.created_by,
                creator.name AS created_by_name,
-               users.locked_at, users.locked_reason
+               users.locked_at, users.locked_reason, users.must_change_password
         FROM users
         LEFT JOIN users AS creator ON creator.id = users.created_by
         WHERE users.id = %s
@@ -41,8 +41,9 @@ async def create_user(
     try:
         cur = await conn.execute(
             """
-            INSERT INTO users (username, name, role, password_hash, created_by)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO users
+                (username, name, role, password_hash, created_by, must_change_password)
+            VALUES (%s, %s, %s, %s, %s, true)
             RETURNING id
             """,
             (body.username, body.name, body.role, password_hash, created_by),
@@ -101,3 +102,23 @@ async def unlock_user(conn: AsyncConnection[DictRow], user_id: int) -> bool:
         (user_id,),
     )
     return await cur.fetchone() is not None
+
+
+async def reset_password(
+    conn: AsyncConnection[DictRow], user_id: int, password: str
+) -> bool:
+    password_hash = await asyncio.to_thread(hash_password, password)
+    cur = await conn.execute(
+        """
+        UPDATE users
+        SET password_hash = %s, must_change_password = true
+        WHERE id = %s
+        RETURNING id
+        """,
+        (password_hash, user_id),
+    )
+    if await cur.fetchone() is None:
+        return False
+
+    await delete_user_sessions(conn, user_id)
+    return True
