@@ -47,6 +47,32 @@ async def authenticate(
     return user if user and is_valid else None
 
 
+async def change_password(
+    conn: AsyncConnection[DictRow], user_id: int, current: str, new: str
+) -> bool:
+    cur = await conn.execute(
+        "SELECT password_hash FROM users WHERE id = %s", (user_id,)
+    )
+    user = await cur.fetchone()
+    assert user is not None
+
+    password_hash = user["password_hash"].encode()
+    if not await asyncio.to_thread(_check_password, current, password_hash):
+        await record_failed_login(conn, user_id)
+        return False
+
+    new_hash = await asyncio.to_thread(hash_password, new)
+    await conn.execute(
+        """
+        UPDATE users
+        SET password_hash = %s, must_change_password = false, failed_login_count = 0
+        WHERE id = %s
+        """,
+        (new_hash, user_id),
+    )
+    return True
+
+
 async def record_failed_login(conn: AsyncConnection[DictRow], user_id: int) -> None:
     # 이미 잠긴 계정은 제외 (관리자 잠금 이유 유지)
     cur = await conn.execute(

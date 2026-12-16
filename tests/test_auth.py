@@ -195,3 +195,70 @@ async def test_new_login_ends_previous_session(username):
 def test_role_must_be_valid(username):
     with pytest.raises(psycopg.errors.CheckViolation):
         run_sql("UPDATE users SET role = 'boss' WHERE username = %s", (username,))
+
+
+def change_password_body(current: str = PASSWORD, new: str = "changed-password"):
+    return {"current_password": current, "new_password": new}
+
+
+@pytest.mark.anyio
+async def test_change_password(username):
+    run_sql(
+        "UPDATE users SET must_change_password = true WHERE username = %s",
+        (username,),
+    )
+
+    async with new_client() as client:
+        await login(client, username)
+        wrong = change_password_body(current="wrong")
+        await client.post("/auth/password", json=wrong)
+        response = await client.post("/auth/password", json=change_password_body())
+        assert response.status_code == 204
+        assert (await client.get("/auth/me")).status_code == 200
+
+    async with new_client() as client:
+        assert (await login(client, username)).status_code == 401
+        assert (await login(client, username, "changed-password")).status_code == 200
+
+    row = run_sql(
+        "SELECT must_change_password FROM users WHERE username = %s", (username,)
+    )
+    assert row == (False,)
+    assert lock_state(username) == (0, None)
+
+
+@pytest.mark.anyio
+async def test_change_password_errors(username):
+    async with new_client() as client:
+        body = change_password_body()
+        assert (await client.post("/auth/password", json=body)).status_code == 401
+
+        await login(client, username)
+        same = await client.post(
+            "/auth/password", json=change_password_body(new=PASSWORD)
+        )
+        wrong = await client.post(
+            "/auth/password", json=change_password_body(current="wrong")
+        )
+        for new in ["", "a" * 73]:
+            body = change_password_body(new=new)
+            assert (await client.post("/auth/password", json=body)).status_code == 422
+
+    assert same.status_code == 400
+    assert wrong.status_code == 400
+    assert lock_state(username) == (1, None)
+
+    async with new_client() as client:
+        assert (await login(client, username)).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_change_password_failures_lock_account(username):
+    async with new_client() as client:
+        await login(client, username)
+        body = change_password_body(current="wrong")
+        for _ in range(LOGIN_MAX_FAILURES):
+            await client.post("/auth/password", json=body)
+
+        assert lock_state(username) == (LOGIN_MAX_FAILURES, "login_failed")
+        assert (await client.get("/auth/me")).status_code == 401

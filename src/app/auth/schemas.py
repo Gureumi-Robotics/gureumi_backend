@@ -21,6 +21,11 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: Password
+
+
 class UserResponse(BaseModel):
     id: int
     username: str
