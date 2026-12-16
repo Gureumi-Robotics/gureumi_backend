@@ -17,7 +17,8 @@ gureumi_backend_new/
 ├── sql/
 │   └── schema.sql            # 테이블 생성 SQL (DB 최초 실행 시 자동 적용)
 ├── scripts/
-│   └── create_user.py        # 계정 생성 스크립트
+│   ├── create_user.py        # 계정 생성 스크립트
+│   └── reset_password.py     # 비밀번호 초기화 스크립트 (비상용)
 ├── tests/                    # pytest 테스트
 ├── docker-compose.yml        # 로컬 PostgreSQL
 ├── .env.example              # 환경 변수 견본
@@ -51,6 +52,17 @@ PYTHONPATH=src uv run python scripts/create_user.py <아이디> <이름> --role 
 
 - 역할: `admin`(관리자), `operator`(운영자), `viewer`(조회자), 기본값 `admin`
 - 실행 후 비밀번호 입력 (화면에 표시되지 않음)
+
+## 비밀번호 초기화 (비상용)
+
+관리자가 잠기거나 비밀번호를 잊어 사용자 관리 화면을 쓸 수 없을 때 사용
+
+```bash
+PYTHONPATH=src uv run python scripts/reset_password.py <아이디>
+```
+
+- 실행 후 새 비밀번호 입력 (화면에 표시되지 않음)
+- 잠금 해제, 기존 세션 종료, 로그인 시 비밀번호 변경 안내
 
 ## 테스트
 
