@@ -36,7 +36,15 @@ async def test_list_users(username, other_username):
     me = users[username]
     other = users[other_username]
 
-    assert set(me) == {"id", "username", "name", "role", "last_login_at", "locked_at"}
+    assert set(me) == {
+        "id",
+        "username",
+        "name",
+        "role",
+        "must_change_password",
+        "last_login_at",
+        "locked_at",
+    }
     assert me["role"] == "admin"
     assert me["last_login_at"] is not None
     assert other["last_login_at"] is None
@@ -132,6 +140,9 @@ async def test_create_user(username, new_username):
     async with new_client() as client:
         response = await login(client, new_username, "new-password")
         assert response.status_code == 200
+        assert response.json()["must_change_password"] is True
+        me = await client.get("/auth/me")
+        assert me.json()["must_change_password"] is True
 
 
 @pytest.mark.anyio

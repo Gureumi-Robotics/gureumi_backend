@@ -31,7 +31,7 @@ async def authenticate(
 ) -> DictRow | None:
     cur = await conn.execute(
         """
-        SELECT id, username, name, role, password_hash, locked_at
+        SELECT id, username, name, role, must_change_password, password_hash, locked_at
         FROM users WHERE username = %s
         """,
         (username,),
@@ -140,7 +140,8 @@ async def get_user_by_session(
         WHERE sessions.token_hash = %s
           AND sessions.expires_at > now()
           AND users.id = sessions.user_id
-        RETURNING users.id, users.username, users.name, users.role
+        RETURNING users.id, users.username, users.name, users.role,
+                  users.must_change_password
         """,
         (SESSION_IDLE_MINUTES, hash_token(token)),
     )

@@ -16,7 +16,6 @@ class UserDetail(UserListItem):
     created_by: int | None
     created_by_name: str | None
     locked_reason: Literal["login_failed", "admin"] | None
-    must_change_password: bool
 
 
 class UserCreate(BaseModel):
