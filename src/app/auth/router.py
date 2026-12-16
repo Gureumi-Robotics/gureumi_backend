@@ -7,7 +7,7 @@ from psycopg.rows import DictRow
 from app.auth import service
 from app.auth.config import SESSION_COOKIE_NAME
 from app.auth.dependencies import get_current_user
-from app.auth.schemas import LoginRequest, UserResponse
+from app.auth.schemas import LoginRequest, PasswordChange, UserResponse
 from app.config import settings
 from app.database import get_db
 
@@ -77,3 +77,31 @@ async def logout(
         secure=settings.COOKIE_SECURE,
         samesite="lax",
     )
+
+
+@router.post(
+    "/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        400: {"description": "현재 비밀번호 불일치 또는 현재 비밀번호와 같음"},
+        401: {"description": "로그인하지 않았거나 세션 만료"},
+    },
+)
+async def change_password(
+    body: PasswordChange,
+    user: UserResponse = Depends(get_current_user),
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    if body.new_password == body.current_password:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "현재 비밀번호와 다른 비밀번호를 입력해 주세요.",
+        )
+
+    # 틀리면 로그인 실패 횟수에 포함 (탈취한 세션으로 비밀번호 추측 방지)
+    if not await service.change_password(
+        conn, user.id, body.current_password, body.new_password
+    ):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "현재 비밀번호가 맞지 않습니다."
+        )
