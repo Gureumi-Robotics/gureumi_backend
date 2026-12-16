@@ -36,6 +36,7 @@ async def test_login_me_logout(username):
         response = await login(client, username)
         assert response.status_code == 200
         assert response.json()["username"] == username
+        assert response.json()["must_change_password"] is False
         assert "password_hash" not in response.json()
         assert "httponly" in response.headers["set-cookie"].lower()
 
@@ -44,6 +45,7 @@ async def test_login_me_logout(username):
         assert me.json()["username"] == username
         assert me.json()["name"] == username
         assert me.json()["role"] == "viewer"
+        assert me.json()["must_change_password"] is False
 
         assert (await client.post("/auth/logout")).status_code == 204
         assert (await client.get("/auth/me")).status_code == 401
@@ -214,7 +216,10 @@ async def test_change_password(username):
         await client.post("/auth/password", json=wrong)
         response = await client.post("/auth/password", json=change_password_body())
         assert response.status_code == 204
-        assert (await client.get("/auth/me")).status_code == 200
+
+        me = await client.get("/auth/me")
+        assert me.status_code == 200
+        assert me.json()["must_change_password"] is False
 
     async with new_client() as client:
         assert (await login(client, username)).status_code == 401

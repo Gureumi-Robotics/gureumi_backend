@@ -31,3 +31,4 @@ class UserResponse(BaseModel):
     username: str
     name: str
     role: Role
+    must_change_password: bool

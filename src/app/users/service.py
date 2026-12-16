@@ -11,7 +11,7 @@ from app.users.schemas import UserCreate, UserUpdate
 async def list_users(conn: AsyncConnection[DictRow]) -> list[DictRow]:
     cur = await conn.execute(
         """
-        SELECT id, username, name, role, last_login_at, locked_at
+        SELECT id, username, name, role, must_change_password, last_login_at, locked_at
         FROM users ORDER BY id
         """
     )
@@ -24,7 +24,7 @@ async def get_user(conn: AsyncConnection[DictRow], user_id: int) -> DictRow | No
         SELECT users.id, users.username, users.name, users.role,
                users.last_login_at, users.created_at, users.created_by,
                creator.name AS created_by_name,
-               users.locked_at, users.locked_reason, users.must_change_password
+               users.must_change_password, users.locked_at, users.locked_reason
         FROM users
         LEFT JOIN users AS creator ON creator.id = users.created_by
         WHERE users.id = %s
