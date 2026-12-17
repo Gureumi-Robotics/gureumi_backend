@@ -1,12 +1,12 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 
 from app.auth.dependencies import get_current_user
 from app.maps import service
 from app.maps.dependencies import get_map_store
-from app.maps.schemas import MAP_ID_PATTERN
+from app.maps.schemas import MAP_ID_PATTERN, MapMetadata
 
 router = APIRouter(
     prefix="/maps",
@@ -36,6 +36,18 @@ def load_map(
         raise HTTPException(
             status.HTTP_500_INTERNAL_SERVER_ERROR, "지도 파일을 읽을 수 없습니다."
         ) from None
+
+
+@router.get("/{map_id}", response_model=MapMetadata)
+def get_map(
+    map_id: MapId,
+    request: Request,
+    response: Response,
+    snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
+):
+    response.headers["Cache-Control"] = "no-store"
+    image_url = request.url_for("get_map_image", map_id=map_id)
+    return snapshot.metadata(map_id, str(image_url))
 
 
 @router.get("/{map_id}/image.png")
