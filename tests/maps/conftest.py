@@ -1,6 +1,13 @@
 import pytest
 import yaml
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from PIL import Image
+
+from app.auth.dependencies import get_current_user
+from app.maps import router as maps_router
+from app.maps.dependencies import get_map_store
+from app.maps.service import MapStore
 
 
 @pytest.fixture
@@ -20,3 +27,14 @@ def map_files(tmp_path):
     }
     (directory / "map.yaml").write_text(yaml.safe_dump(source))
     return tmp_path, source
+
+
+@pytest.fixture
+def client(map_files):
+    app = FastAPI()
+    app.include_router(maps_router.router)
+    app.dependency_overrides[get_current_user] = lambda: {"username": "test"}
+    store = MapStore(map_files[0])
+    app.dependency_overrides[get_map_store] = lambda: store
+    with TestClient(app) as client:
+        yield client
