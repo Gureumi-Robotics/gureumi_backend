@@ -18,7 +18,7 @@ def test_unchanged_map_uses_cached_png(map_files):
         image_open.assert_not_called()
 
 
-def test_yaml_and_pgm_changes_refresh_cache(map_files):
+def test_yaml_and_pgm_changes_refresh_cache_and_version(map_files):
     directory, source = map_files
     store = MapStore(directory)
     before = store.load("room")
@@ -26,18 +26,20 @@ def test_yaml_and_pgm_changes_refresh_cache(map_files):
     (directory / "room/map.yaml").write_text(yaml.safe_dump(source))
     after = store.load("room")
     assert after is not before
+    assert after.version != before.version
     assert after.source.resolution == 0.1
     image = Image.new("L", (3, 2), color=25)
     image.save(directory / "room/room.pgm")
     changed = store.load("room")
     assert changed.png != after.png
+    assert changed.version != after.version
     assert store.load("room") is changed
 
 
-@pytest.mark.parametrize("suffix", ["", "/image.png"])
-def test_missing_pgm_does_not_return_cached_map(client, map_files, suffix):
+@pytest.mark.parametrize("endpoint", ["metadata", "image"])
+def test_missing_pgm_does_not_return_cached_map(client, map_files, endpoint):
     metadata = client.get("/maps/room").json()
-    url = metadata["image_url"] if suffix else "/maps/room"
+    url = metadata["image_url"] if endpoint == "image" else "/maps/room"
     assert client.get(url).status_code == 200
     (map_files[0] / "room/room.pgm").unlink()
     assert client.get(url).status_code == 500

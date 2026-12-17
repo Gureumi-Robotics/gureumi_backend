@@ -1,21 +1,6 @@
 import yaml
-from PIL import Image
 
 from app.maps.service import MapStore
-
-
-def test_yaml_and_pgm_changes_invalidate_version(map_files):
-    directory, source = map_files
-    store = MapStore(directory)
-    before = store.load("room")
-    source["resolution"] = 0.1
-    (directory / "room/map.yaml").write_text(yaml.safe_dump(source))
-    after = store.load("room")
-    assert after.version != before.version
-    assert after.source.resolution == 0.1
-    image = Image.new("L", (3, 2), color=25)
-    image.save(directory / "room/room.pgm")
-    assert store.load("room").version != after.version
 
 
 def test_version_depends_on_content_not_directory(map_files, tmp_path):

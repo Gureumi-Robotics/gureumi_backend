@@ -32,7 +32,7 @@ MapId = Annotated[str, Path(pattern=MAP_ID_PATTERN)]
 
 
 def load_map(
-    map_id: MapId, store: service.MapStore = Depends(get_map_store)
+    map_id: MapId, store: Annotated[service.MapStore, Depends(get_map_store)]
 ) -> service.MapSnapshot:
     try:
         return store.load(map_id)
