@@ -58,7 +58,7 @@ def get_map(
     image_url = request.url_for("get_map_image", map_id=map_id).include_query_params(
         version=snapshot.version
     )
-    return snapshot.metadata(map_id, str(image_url))
+    return snapshot.metadata(map_id, f"{image_url.path}?{image_url.query}")
 
 
 @router.get("/{map_id}/image.png", responses={409: {"description": "지도 버전 변경"}})

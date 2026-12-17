@@ -17,7 +17,7 @@ def test_metadata_matches_source_and_png(client):
     assert metadata == {
         "map_id": "room",
         "version": version,
-        "image_url": f"http://testserver/maps/room/image.png?version={version}",
+        "image_url": f"/maps/room/image.png?version={version}",
         "width": 3,
         "height": 2,
         "resolution": 0.05,
