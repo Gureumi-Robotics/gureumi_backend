@@ -23,8 +23,13 @@ async def test_login_fails(username):
         empty_username = await login(client, "", PASSWORD)
 
     assert wrong_password.status_code == 401
+    assert wrong_password.json() == {
+        "detail": "아이디 또는 비밀번호가 맞지 않습니다.",
+        "failed_login_count": 1,
+        "max_failures": LOGIN_MAX_FAILURES,
+    }
     assert unknown_user.status_code == 401
-    assert wrong_password.json() == unknown_user.json()
+    assert unknown_user.json() == {"detail": "아이디 또는 비밀번호가 맞지 않습니다."}
     assert empty_username.status_code == 422
 
 
@@ -96,8 +101,10 @@ async def test_login_success_resets_failed_count(username):
 @pytest.mark.anyio
 async def test_account_locks_after_max_failures(username):
     async with new_client() as client:
-        for _ in range(LOGIN_MAX_FAILURES - 1):
-            assert (await login(client, username, "wrong")).status_code == 401
+        for count in range(1, LOGIN_MAX_FAILURES):
+            response = await login(client, username, "wrong")
+            assert response.status_code == 401
+            assert response.json()["failed_login_count"] == count
 
         last_failure = await login(client, username, "wrong")
         assert last_failure.status_code == 403
