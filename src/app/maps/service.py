@@ -1,3 +1,4 @@
+import hashlib
 import io
 import re
 from dataclasses import dataclass
@@ -20,11 +21,13 @@ class MapSnapshot:
     width: int
     height: int
     png: bytes
+    version: str
     fingerprint: tuple[bytes, tuple[int, int, int]]
 
     def metadata(self, map_id: str, image_url: str) -> MapMetadata:
         return MapMetadata(
             map_id=map_id,
+            version=self.version,
             image_url=image_url,
             width=self.width,
             height=self.height,
@@ -84,6 +87,7 @@ class MapStore:
                 return cached
 
             image_bytes = image_path.read_bytes()
+            version = hashlib.sha256(yaml_bytes + b"\0" + image_bytes).hexdigest()
             with Image.open(io.BytesIO(image_bytes)) as image:
                 if image.format != "PPM" or image.mode != "L":
                     raise ValueError("8비트 흑백 PGM만 지원")
@@ -97,6 +101,7 @@ class MapStore:
                 width=width,
                 height=height,
                 png=output.getvalue(),
+                version=version,
                 fingerprint=fingerprint,
             )
             self._cache[map_id] = snapshot

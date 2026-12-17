@@ -31,6 +31,7 @@ class MapOrigin(BaseModel):
 
 class MapMetadata(BaseModel):
     map_id: str
+    version: str
     image_url: str
     width: int
     height: int

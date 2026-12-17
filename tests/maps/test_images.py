@@ -9,10 +9,13 @@ from app.maps.service import MapStore
 
 
 def test_png_endpoint(client):
-    response = client.get("/maps/room/image.png")
+    metadata = client.get("/maps/room").json()
+    response = client.get(metadata["image_url"])
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
     assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert response.headers["etag"] == f'"{metadata["version"]}"'
+    assert response.headers["cache-control"] == "private, max-age=31536000, immutable"
 
 
 def test_png_endpoint_requires_login():
@@ -58,6 +61,7 @@ def test_main_app_initializes_map_store():
     try:
         with TestClient(app) as client:
             assert isinstance(app.state.map_store, MapStore)
-            assert client.get("/maps/room/image.png").status_code == 200
+            metadata = client.get("/maps/room").json()
+            assert client.get(metadata["image_url"]).status_code == 200
     finally:
         app.dependency_overrides.pop(get_current_user)
