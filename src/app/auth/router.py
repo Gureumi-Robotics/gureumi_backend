@@ -27,16 +27,20 @@ async def login(
     response: Response,
     conn: AsyncConnection[DictRow] = Depends(get_db),
 ):
-    user = await service.authenticate(conn, body.username, body.password)
+    user, is_valid = await service.authenticate(conn, body.username, body.password)
     if user is None:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다."
         )
 
-    # 비밀번호가 맞을 때만 잠금 안내 (계정 존재 여부 노출 방지)
     if user["locked_at"] is not None:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "계정이 잠겼습니다. 관리자에게 문의해 주세요."
+        )
+
+    if not is_valid:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다."
         )
 
     token = await service.create_session(conn, user["id"])

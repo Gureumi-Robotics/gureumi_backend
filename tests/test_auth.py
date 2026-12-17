@@ -96,17 +96,19 @@ async def test_login_success_resets_failed_count(username):
 @pytest.mark.anyio
 async def test_account_locks_after_max_failures(username):
     async with new_client() as client:
-        for _ in range(LOGIN_MAX_FAILURES):
+        for _ in range(LOGIN_MAX_FAILURES - 1):
             assert (await login(client, username, "wrong")).status_code == 401
+
+        last_failure = await login(client, username, "wrong")
+        assert last_failure.status_code == 403
+        assert "잠겼습니다" in last_failure.json()["detail"]
         assert lock_state(username) == (LOGIN_MAX_FAILURES, "login_failed")
 
-        response = await login(client, username)
-        assert response.status_code == 403
-        assert "잠겼습니다" in response.json()["detail"]
+        assert (await login(client, username)).status_code == 403
         assert "session" not in client.cookies
         assert (await client.get("/auth/me")).status_code == 401
 
-        assert (await login(client, username, "wrong")).status_code == 401
+        assert (await login(client, username, "wrong")).status_code == 403
         assert lock_state(username) == (LOGIN_MAX_FAILURES, "login_failed")
 
 
@@ -129,7 +131,7 @@ async def test_failed_login_keeps_admin_lock_reason(username):
 
     async with new_client() as client:
         for _ in range(LOGIN_MAX_FAILURES):
-            await login(client, username, "wrong")
+            assert (await login(client, username, "wrong")).status_code == 403
 
     assert lock_state(username) == (0, "admin")
 
