@@ -21,6 +21,13 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1)
 
 
+class LoginFailure(BaseModel):
+    # 없는 아이디는 횟수 생략
+    detail: str
+    failed_login_count: int | None = None
+    max_failures: int | None = None
+
+
 class PasswordChange(BaseModel):
     current_password: str = Field(min_length=1)
     new_password: Password

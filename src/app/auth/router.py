@@ -1,13 +1,14 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi.responses import JSONResponse
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
 from app.auth import service
-from app.auth.config import SESSION_COOKIE_NAME
+from app.auth.config import LOGIN_MAX_FAILURES, SESSION_COOKIE_NAME
 from app.auth.dependencies import get_current_user
-from app.auth.schemas import LoginRequest, PasswordChange, UserResponse
+from app.auth.schemas import LoginFailure, LoginRequest, PasswordChange, UserResponse
 from app.config import settings
 from app.database import get_db
 
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     "/login",
     response_model=UserResponse,
     responses={
-        401: {"description": "아이디 또는 비밀번호 불일치"},
+        401: {"model": LoginFailure, "description": "아이디 또는 비밀번호 불일치"},
         403: {"description": "잠긴 계정"},
     },
 )
@@ -28,9 +29,10 @@ async def login(
     conn: AsyncConnection[DictRow] = Depends(get_db),
 ):
     user, is_valid = await service.authenticate(conn, body.username, body.password)
+    failure = LoginFailure(detail="아이디 또는 비밀번호가 맞지 않습니다.")
     if user is None:
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다."
+        return JSONResponse(
+            failure.model_dump(exclude_none=True), status.HTTP_401_UNAUTHORIZED
         )
 
     if user["locked_at"] is not None:
@@ -39,9 +41,9 @@ async def login(
         )
 
     if not is_valid:
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않습니다."
-        )
+        failure.failed_login_count = user["failed_login_count"]
+        failure.max_failures = LOGIN_MAX_FAILURES
+        return JSONResponse(failure.model_dump(), status.HTTP_401_UNAUTHORIZED)
 
     token = await service.create_session(conn, user["id"])
     await service.record_login(conn, user["id"])
