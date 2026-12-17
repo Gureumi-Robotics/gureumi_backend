@@ -55,6 +55,7 @@ class MapStore:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
             raise MapNotFoundError()
 
+        # TODO: 로봇 수신 기능 연결 후 폴더 읽기를 수신 데이터 처리로 교체
         directory = (self.directory / map_id).resolve()
         if directory.parent != self.directory:
             raise MapNotFoundError()
@@ -77,6 +78,7 @@ class MapStore:
             image_path = (directory / source.image).resolve()
             if not image_path.is_relative_to(directory):
                 raise ValueError("지도 폴더 외부 이미지 경로")
+            # TODO: 로봇 수신 기능 연결 후 파일 변경 감지를 수신 시 캐시 갱신으로 교체
             stat = image_path.stat()
             fingerprint = (
                 yaml_bytes,
