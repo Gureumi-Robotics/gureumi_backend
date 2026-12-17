@@ -18,6 +18,7 @@ class MapSnapshot:
     source: MapSource
     width: int
     height: int
+    png: bytes
 
 
 class MapStore:
@@ -46,5 +47,9 @@ class MapStore:
             if image.format != "PPM" or image.mode != "L":
                 raise ValueError("8비트 흑백 PGM만 지원")
             image.load()
+            output = io.BytesIO()
+            image.save(output, format="PNG")
             width, height = image.size
-        return MapSnapshot(source=source, width=width, height=height)
+        return MapSnapshot(
+            source=source, width=width, height=height, png=output.getvalue()
+        )
