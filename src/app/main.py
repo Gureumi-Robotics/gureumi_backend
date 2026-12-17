@@ -11,8 +11,10 @@ from app.config import (
     settings,
 )
 from app.delivery.router import router as delivery_router
-from app.robot.router import router as robot_router
+from app.maps.router import router as maps_router
+from app.maps.service import MapStore
 from app.robot.http_router import router as robot_http_router
+from app.robot.router import router as robot_router
 from app.robot.service import (
     RobotConnection,
     RobotControlState,
@@ -25,13 +27,12 @@ from app.web.router import router as web_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.map_store = MapStore(settings.MAP_DIRECTORY)
     app.state.robot_signal = RobotSignalState(
         timeout_seconds=ROBOT_SIGNAL_TIMEOUT_SECONDS
     )
     app.state.robot_connection = RobotConnection()
-    app.state.robot_control = RobotControlState(
-        timeout_seconds=CONTROL_TIMEOUT_SECONDS
-    )
+    app.state.robot_control = RobotControlState(timeout_seconds=CONTROL_TIMEOUT_SECONDS)
     app.state.robot_mode = RobotModeState(
         switch_timeout_seconds=MODE_SWITCH_TIMEOUT_SECONDS
     )
@@ -52,3 +53,4 @@ app.include_router(robot_http_router)
 app.include_router(web_router)
 app.include_router(users_router)
 app.include_router(delivery_router)
+app.include_router(maps_router)
