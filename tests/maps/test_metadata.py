@@ -1,4 +1,5 @@
 import logging
+import re
 
 from fastapi.testclient import TestClient
 
@@ -11,9 +12,12 @@ def test_metadata_matches_source_and_png(client):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     metadata = response.json()
+    version = metadata["version"]
+    assert re.fullmatch(r"[a-f0-9]{64}", version)
     assert metadata == {
         "map_id": "room",
-        "image_url": "http://testserver/maps/room/image.png",
+        "version": version,
+        "image_url": f"http://testserver/maps/room/image.png?version={version}",
         "width": 3,
         "height": 2,
         "resolution": 0.05,

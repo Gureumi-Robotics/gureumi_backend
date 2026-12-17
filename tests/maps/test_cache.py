@@ -36,9 +36,11 @@ def test_yaml_and_pgm_changes_refresh_cache(map_files):
 
 @pytest.mark.parametrize("suffix", ["", "/image.png"])
 def test_missing_pgm_does_not_return_cached_map(client, map_files, suffix):
-    assert client.get(f"/maps/room{suffix}").status_code == 200
+    metadata = client.get("/maps/room").json()
+    url = metadata["image_url"] if suffix else "/maps/room"
+    assert client.get(url).status_code == 200
     (map_files[0] / "room/room.pgm").unlink()
-    assert client.get(f"/maps/room{suffix}").status_code == 500
+    assert client.get(url).status_code == 500
 
 
 def test_different_maps_can_convert_concurrently(map_files):

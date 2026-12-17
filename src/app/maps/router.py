@@ -1,7 +1,16 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    status,
+)
 
 from app.auth.dependencies import get_current_user
 from app.maps import service
@@ -46,14 +55,27 @@ def get_map(
     snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
 ):
     response.headers["Cache-Control"] = "no-store"
-    image_url = request.url_for("get_map_image", map_id=map_id)
+    image_url = request.url_for("get_map_image", map_id=map_id).include_query_params(
+        version=snapshot.version
+    )
     return snapshot.metadata(map_id, str(image_url))
 
 
-@router.get("/{map_id}/image.png")
-def get_map_image(snapshot: Annotated[service.MapSnapshot, Depends(load_map)]):
+@router.get("/{map_id}/image.png", responses={409: {"description": "지도 버전 변경"}})
+def get_map_image(
+    snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
+    version: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")],
+):
+    if version != snapshot.version:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "지도가 변경되었습니다. 지도 정보를 다시 조회해 주세요.",
+        )
     return Response(
         content=snapshot.png,
         media_type="image/png",
-        headers={"Cache-Control": "no-store"},
+        headers={
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "ETag": f'"{snapshot.version}"',
+        },
     )

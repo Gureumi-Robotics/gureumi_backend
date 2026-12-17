@@ -23,7 +23,9 @@ def test_image_url_uses_mounted_prefix(map_files):
         response = client.get("/api/maps/room")
         assert response.status_code == 200
         metadata = response.json()
-        assert metadata["image_url"] == "https://example.com/api/maps/room/image.png"
+        assert metadata["image_url"] == (
+            f"https://example.com/api/maps/room/image.png?version={metadata['version']}"
+        )
         assert client.get(metadata["image_url"]).status_code == 200
 
 
@@ -32,5 +34,7 @@ def test_image_url_uses_root_path(map_files):
         map_app(map_files), root_path="/api", base_url="https://example.com"
     ) as client:
         metadata = client.get("/maps/room").json()
-        assert metadata["image_url"] == "https://example.com/api/maps/room/image.png"
+        assert metadata["image_url"] == (
+            f"https://example.com/api/maps/room/image.png?version={metadata['version']}"
+        )
         assert client.get(metadata["image_url"]).status_code == 200
