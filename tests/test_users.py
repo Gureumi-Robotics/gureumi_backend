@@ -366,12 +366,15 @@ async def test_reset_password(username, other_username):
     async with new_client() as admin, new_client() as other:
         await login(admin, username)
         await login(other, other_username)
+        run_sql("UPDATE users SET failed_login_count = 3 WHERE id = %s", (other_id,))
 
         reset = await admin.post(
             f"/users/{other_id}/password-reset", json={"password": "reset-password"}
         )
         assert reset.status_code == 200
         assert reset.json()["must_change_password"] is True
+        row = run_sql("SELECT failed_login_count FROM users WHERE id = %s", (other_id,))
+        assert row == (0,)
 
         assert (await other.get("/auth/me")).status_code == 401
         assert (await login(other, other_username)).status_code == 401

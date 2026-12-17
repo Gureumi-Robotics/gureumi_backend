@@ -111,7 +111,7 @@ async def reset_password(
     cur = await conn.execute(
         """
         UPDATE users
-        SET password_hash = %s, must_change_password = true
+        SET password_hash = %s, must_change_password = true, failed_login_count = 0
         WHERE id = %s
         RETURNING id
         """,
