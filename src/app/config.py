@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,6 +17,7 @@ class Settings(BaseSettings):
     DATABASE_URL: SecretStr
     COOKIE_SECURE: bool = True
     CORS_ORIGINS: list[str] = []
+    MAP_DIRECTORY: Path = Path(__file__).resolve().parents[2] / "maps"
 
 
 settings = Settings()  # pyright: ignore[reportCallIssue]
