@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from PIL import Image
 
-from app.maps.schemas import MAP_ID_PATTERN, MapSource
+from app.maps.schemas import MAP_ID_PATTERN, MapMetadata, MapOrigin, MapSource
 
 
 class MapNotFoundError(Exception):
@@ -19,6 +19,24 @@ class MapSnapshot:
     width: int
     height: int
     png: bytes
+
+    def metadata(self, map_id: str, image_url: str) -> MapMetadata:
+        return MapMetadata(
+            map_id=map_id,
+            image_url=image_url,
+            width=self.width,
+            height=self.height,
+            resolution=self.source.resolution,
+            origin=MapOrigin(
+                x=self.source.origin[0],
+                y=self.source.origin[1],
+                yaw=self.source.origin[2],
+            ),
+            mode=self.source.mode,
+            negate=self.source.negate,
+            occupied_thresh=self.source.occupied_thresh,
+            free_thresh=self.source.free_thresh,
+        )
 
 
 class MapStore:

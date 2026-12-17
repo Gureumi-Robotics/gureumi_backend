@@ -21,3 +21,22 @@ class MapSource(BaseModel):
         if self.free_thresh >= self.occupied_thresh:
             raise ValueError("free_thresh는 occupied_thresh보다 작아야 함")
         return self
+
+
+class MapOrigin(BaseModel):
+    x: float
+    y: float
+    yaw: float
+
+
+class MapMetadata(BaseModel):
+    map_id: str
+    image_url: str
+    width: int
+    height: int
+    resolution: float
+    origin: MapOrigin
+    mode: Literal["trinary", "scale", "raw"]
+    negate: Literal[0, 1]
+    occupied_thresh: float
+    free_thresh: float
