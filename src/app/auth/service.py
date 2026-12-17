@@ -28,7 +28,7 @@ def _check_password(password: str, password_hash: bytes) -> bool:
 
 async def authenticate(
     conn: AsyncConnection[DictRow], username: str, password: str
-) -> DictRow | None:
+) -> tuple[DictRow | None, bool]:
     cur = await conn.execute(
         """
         SELECT id, username, name, role, must_change_password, password_hash, locked_at
@@ -38,13 +38,18 @@ async def authenticate(
     )
     user = await cur.fetchone()
 
+    if user and user["locked_at"] is not None:
+        return user, False
+
     password_hash = user["password_hash"].encode() if user else _DUMMY_HASH
     is_valid = await asyncio.to_thread(_check_password, password, password_hash)
 
     if user and not is_valid:
-        await record_failed_login(conn, user["id"])
+        result = await record_failed_login(conn, user["id"])
+        if result:
+            user.update(result)
 
-    return user if user and is_valid else None
+    return user, is_valid
 
 
 async def change_password(
@@ -73,7 +78,9 @@ async def change_password(
     return True
 
 
-async def record_failed_login(conn: AsyncConnection[DictRow], user_id: int) -> None:
+async def record_failed_login(
+    conn: AsyncConnection[DictRow], user_id: int
+) -> DictRow | None:
     # 이미 잠긴 계정은 제외 (관리자 잠금 이유 유지)
     cur = await conn.execute(
         """
@@ -83,13 +90,15 @@ async def record_failed_login(conn: AsyncConnection[DictRow], user_id: int) -> N
             locked_reason =
                 CASE WHEN failed_login_count + 1 >= %(max)s THEN 'login_failed' END
         WHERE id = %(id)s AND locked_at IS NULL
-        RETURNING locked_at
+        RETURNING failed_login_count, locked_at
         """,
         {"max": LOGIN_MAX_FAILURES, "id": user_id},
     )
     row = await cur.fetchone()
     if row and row["locked_at"] is not None:
         await delete_user_sessions(conn, user_id)
+
+    return row
 
 
 async def create_session(conn: AsyncConnection[DictRow], user_id: int) -> str:
