@@ -2,6 +2,7 @@ import io
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 
 import yaml
 from PIL import Image
@@ -19,6 +20,7 @@ class MapSnapshot:
     width: int
     height: int
     png: bytes
+    fingerprint: tuple[bytes, tuple[int, int, int]]
 
     def metadata(self, map_id: str, image_url: str) -> MapMetadata:
         return MapMetadata(
@@ -42,6 +44,9 @@ class MapSnapshot:
 class MapStore:
     def __init__(self, directory: Path):
         self.directory = directory.resolve()
+        self._cache: dict[str, MapSnapshot] = {}
+        self._map_locks: dict[str, Lock] = {}
+        self._locks_guard = Lock()
 
     def load(self, map_id: str) -> MapSnapshot:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
@@ -51,23 +56,48 @@ class MapStore:
         if directory.parent != self.directory:
             raise MapNotFoundError()
 
+        yaml_path = directory / "map.yaml"
         try:
-            yaml_bytes = (directory / "map.yaml").read_bytes()
+            yaml_path.stat()
         except FileNotFoundError as exc:
             raise MapNotFoundError() from exc
 
-        source = MapSource.model_validate(yaml.safe_load(yaml_bytes))
-        image_path = (directory / source.image).resolve()
-        if not image_path.is_relative_to(directory):
-            raise ValueError("지도 폴더 외부 이미지 경로")
-        image_bytes = image_path.read_bytes()
-        with Image.open(io.BytesIO(image_bytes)) as image:
-            if image.format != "PPM" or image.mode != "L":
-                raise ValueError("8비트 흑백 PGM만 지원")
-            image.load()
-            output = io.BytesIO()
-            image.save(output, format="PNG")
-            width, height = image.size
-        return MapSnapshot(
-            source=source, width=width, height=height, png=output.getvalue()
-        )
+        with self._locks_guard:
+            map_lock = self._map_locks.setdefault(map_id, Lock())
+
+        with map_lock:
+            try:
+                yaml_bytes = yaml_path.read_bytes()
+            except FileNotFoundError as exc:
+                raise MapNotFoundError() from exc
+            source = MapSource.model_validate(yaml.safe_load(yaml_bytes))
+            image_path = (directory / source.image).resolve()
+            if not image_path.is_relative_to(directory):
+                raise ValueError("지도 폴더 외부 이미지 경로")
+            stat = image_path.stat()
+            fingerprint = (
+                yaml_bytes,
+                (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size),
+            )
+            cached = self._cache.get(map_id)
+            if cached is not None and cached.fingerprint == fingerprint:
+                return cached
+
+            image_bytes = image_path.read_bytes()
+            with Image.open(io.BytesIO(image_bytes)) as image:
+                if image.format != "PPM" or image.mode != "L":
+                    raise ValueError("8비트 흑백 PGM만 지원")
+                image.load()
+                output = io.BytesIO()
+                image.save(output, format="PNG")
+                width, height = image.size
+
+            snapshot = MapSnapshot(
+                source=source,
+                width=width,
+                height=height,
+                png=output.getvalue(),
+                fingerprint=fingerprint,
+            )
+            self._cache[map_id] = snapshot
+            return snapshot
