@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.auth.schemas import Password, Role, UserResponse
 
@@ -32,3 +32,15 @@ class UserUpdate(BaseModel):
 
 class PasswordReset(BaseModel):
     password: Password
+
+
+class RobotPermission(BaseModel):
+    robot_id: int
+    view: bool
+    control: bool
+
+    @model_validator(mode="after")
+    def _control_requires_view(self) -> "RobotPermission":
+        if self.control and not self.view:
+            raise ValueError("조작 권한은 조회 권한이 있어야 줄 수 있습니다.")
+        return self

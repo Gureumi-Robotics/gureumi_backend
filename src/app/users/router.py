@@ -8,6 +8,7 @@ from app.database import get_db
 from app.users import service
 from app.users.schemas import (
     PasswordReset,
+    RobotPermission,
     UserCreate,
     UserDetail,
     UserListItem,
@@ -136,3 +137,53 @@ async def reset_password(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
 
     return await service.get_user(conn, user_id)
+
+
+@router.get(
+    "/{user_id}/robot-permissions",
+    response_model=list[RobotPermission],
+    responses={404: {"description": "없는 사용자"}},
+)
+async def get_robot_permissions(
+    user_id: int, conn: AsyncConnection[DictRow] = Depends(get_db)
+):
+    if await service.get_user_role(conn, user_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
+
+    return await service.list_robot_permissions(conn, user_id)
+
+
+@router.put(
+    "/{user_id}/robot-permissions",
+    response_model=list[RobotPermission],
+    responses={
+        404: {"description": "없는 사용자"},
+        422: {
+            "description": "없는 호기, 중복 호기, 조회 없는 조작, 조회자에게 조작 권한"
+        },
+    },
+)
+async def update_robot_permissions(
+    user_id: int,
+    body: list[RobotPermission],
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    role = await service.get_user_role(conn, user_id)
+    if role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "사용자를 찾을 수 없습니다.")
+
+    robot_ids = [permission.robot_id for permission in body]
+    if len(set(robot_ids)) != len(robot_ids):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "같은 호기가 중복되었습니다."
+        )
+    if not await service.robots_exist(conn, robot_ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "없는 호기입니다.")
+    if role == "viewer" and any(permission.control for permission in body):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "조회자에게는 조작 권한을 줄 수 없습니다.",
+        )
+
+    await service.replace_robot_permissions(conn, user_id, body)
+    return await service.list_robot_permissions(conn, user_id)
