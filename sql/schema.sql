@@ -65,3 +65,11 @@ CREATE TABLE IF NOT EXISTS deliveries (
 CREATE UNIQUE INDEX IF NOT EXISTS deliveries_one_active_per_robot
     ON deliveries (robot_id)
     WHERE status IN ('waiting', 'moving', 'arrived');
+
+-- 사용자별 호기 권한 (view: 조회, control: 조작)
+CREATE TABLE IF NOT EXISTS robot_permissions (
+    user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    robot_id   INTEGER NOT NULL REFERENCES robot_settings (robot_id),
+    permission TEXT NOT NULL CHECK (permission IN ('view', 'control')),
+    PRIMARY KEY (user_id, robot_id, permission)
+);
