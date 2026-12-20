@@ -202,3 +202,19 @@ async def replace_robot_permissions(
                 """,
                 rows,
             )
+
+
+async def has_robot_permission(
+    conn: AsyncConnection[DictRow], user: DictRow, robot_id: int, permission: str
+) -> bool:
+    if user["role"] == "admin":
+        return True
+
+    cur = await conn.execute(
+        """
+        SELECT 1 FROM robot_permissions
+        WHERE user_id = %s AND robot_id = %s AND permission = %s
+        """,
+        (user["id"], robot_id, permission),
+    )
+    return await cur.fetchone() is not None

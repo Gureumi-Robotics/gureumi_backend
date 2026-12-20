@@ -67,7 +67,7 @@ def test_command_socket_rejects_without_valid_session():
 def test_session_is_rechecked_once_a_minute(monkeypatch):
     ticks = iter([0.0, 61.0, 62.0, 63.0])
     monkeypatch.setattr("app.web.router.monotonic", lambda: next(ticks))
-    user = {"id": 1, "username": "jisoo"}
+    user = {"id": 1, "username": "jisoo", "role": "admin"}
     conn = fake_db(user, user)
     connection = SimpleNamespace(send_command=AsyncMock())
     forward = {"type": "motor_command", "command": "forward"}
@@ -82,7 +82,7 @@ def test_session_is_rechecked_once_a_minute(monkeypatch):
 def test_expired_session_closes_command_socket(monkeypatch):
     ticks = iter([0.0, 61.0])
     monkeypatch.setattr("app.web.router.monotonic", lambda: next(ticks))
-    conn = fake_db({"id": 1, "username": "jisoo"}, None)
+    conn = fake_db({"id": 1, "username": "jisoo", "role": "admin"}, None)
     connection = SimpleNamespace(send_command=AsyncMock())
     control = RobotControlState(timeout_seconds=60.0)
     forward = {"type": "motor_command", "command": "forward"}
@@ -97,7 +97,7 @@ def test_expired_session_closes_command_socket(monkeypatch):
 
 def test_command_socket_reads_session_cookie():
     async def db_with_jisoo():
-        yield fake_db({"id": 1, "username": "jisoo"})
+        yield fake_db({"id": 1, "username": "jisoo", "role": "admin"})
 
     app.dependency_overrides[get_db] = db_with_jisoo
     try:
@@ -113,3 +113,49 @@ def test_command_socket_reads_session_cookie():
             assert rejected.value.code == 1008
     finally:
         app.dependency_overrides.clear()
+
+
+OPERATOR = {"id": 2, "username": "minsu", "role": "operator"}
+GRANTED = {"?column?": 1}
+FORWARD = {"type": "motor_command", "command": "forward"}
+
+
+def test_command_socket_rejects_without_control_permission():
+    connection = SimpleNamespace(send_command=AsyncMock())
+    control = RobotControlState(timeout_seconds=60.0)
+    websocket = fake_websocket([FORWARD], connection, control)
+
+    asyncio.run(
+        receive_motor_command(websocket, conn=fake_db(OPERATOR, None), token="t")
+    )
+
+    assert websocket.close.await_args.kwargs["code"] == 1008
+    connection.send_command.assert_not_awaited()
+    assert control.holder() is None
+
+
+def test_operator_with_control_permission_can_send_commands():
+    connection = SimpleNamespace(send_command=AsyncMock())
+    websocket = fake_websocket([FORWARD], connection, RobotControlState(60.0))
+
+    asyncio.run(
+        receive_motor_command(websocket, conn=fake_db(OPERATOR, GRANTED), token="t")
+    )
+
+    websocket.close.assert_not_awaited()
+    connection.send_command.assert_awaited_once()
+
+
+def test_revoked_permission_closes_command_socket(monkeypatch):
+    ticks = iter([0.0, 61.0])
+    monkeypatch.setattr("app.web.router.monotonic", lambda: next(ticks))
+    conn = fake_db(OPERATOR, GRANTED, OPERATOR, None)
+    connection = SimpleNamespace(send_command=AsyncMock())
+    control = RobotControlState(timeout_seconds=60.0)
+    websocket = fake_websocket([FORWARD], connection, control)
+
+    asyncio.run(receive_motor_command(websocket, conn=conn, token="t"))
+
+    assert websocket.close.await_args.kwargs["code"] == 1008
+    connection.send_command.assert_not_awaited()
+    assert control.holder() is None
