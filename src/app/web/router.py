@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from app.auth import service as auth_service
 from app.auth.config import SESSION_COOKIE_NAME
-from app.config import SESSION_RECHECK_SECONDS, STATUS_SEND_INTERVAL_SECONDS
+from app.config import ROBOT_ID, SESSION_RECHECK_SECONDS, STATUS_SEND_INTERVAL_SECONDS
 from app.database import get_db
 from app.robot.schemas import ModeCommand, MotorCommand
 from app.robot.service import (
@@ -21,6 +21,7 @@ from app.robot.service import (
     RobotSignalState,
     RobotUnavailableError,
 )
+from app.users.service import has_robot_permission
 from app.web.schemas import RobotConnectionStatus, WebMotorCommand
 
 router = APIRouter()
@@ -80,7 +81,7 @@ async def receive_motor_command(
     await websocket.accept()
 
     user = await auth_service.check_session(conn, token) if token else None
-    if user is None:
+    if user is None or not await has_robot_permission(conn, user, ROBOT_ID, "control"):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
@@ -107,8 +108,12 @@ async def receive_motor_command(
             except ValidationError:
                 continue
 
+            # 세션 만료와 함께 권한 회수·조회자 변경도 확인
             if monotonic() - checked_at >= SESSION_RECHECK_SECONDS:
-                if await auth_service.get_user_by_session(conn, token) is None:
+                user = await auth_service.get_user_by_session(conn, token)
+                if user is None or not await has_robot_permission(
+                    conn, user, ROBOT_ID, "control"
+                ):
                     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
                     return
                 checked_at = monotonic()

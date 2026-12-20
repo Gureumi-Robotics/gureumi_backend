@@ -56,7 +56,7 @@ def run_commands(messages, connection, control=None, mode=None):
     control = control or RobotControlState(timeout_seconds=60.0)
     mode = mode or RobotModeState(switch_timeout_seconds=5.0)
     websocket = fake_websocket(messages, connection, control, mode)
-    conn = fake_db({"id": 1, "username": "jisoo"})
+    conn = fake_db({"id": 1, "username": "jisoo", "role": "admin"})
     asyncio.run(receive_motor_command(websocket, conn=conn, token="session-token"))
     websocket.accept.assert_awaited_once()
 
