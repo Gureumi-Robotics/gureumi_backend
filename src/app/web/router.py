@@ -40,15 +40,35 @@ async def start_mode_switch(
         mode.fail()
 
 
+async def can_view_robot(conn: AsyncConnection[DictRow], token: str | None) -> bool:
+    user = await auth_service.check_session(conn, token) if token else None
+    return user is not None and await has_robot_permission(conn, user, ROBOT_ID, "view")
+
+
 @router.websocket("/ws/robot-status")
-async def provide_robot_status(websocket: WebSocket) -> None:
+async def provide_robot_status(
+    websocket: WebSocket,
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+    token: Annotated[str | None, Cookie(alias=SESSION_COOKIE_NAME)] = None,
+) -> None:
     state: RobotSignalState = websocket.app.state.robot_signal
     control: RobotControlState = websocket.app.state.robot_control
     mode: RobotModeState = websocket.app.state.robot_mode
     await websocket.accept()
 
+    if not await can_view_robot(conn, token):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    checked_at = monotonic()
     try:
         while True:
+            if monotonic() - checked_at >= SESSION_RECHECK_SECONDS:
+                if not await can_view_robot(conn, token):
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                    return
+                checked_at = monotonic()
+
             message = RobotConnectionStatus(
                 jetson_status=state.current_status(),
                 control_holder=control.holder(),
