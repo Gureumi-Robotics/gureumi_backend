@@ -59,17 +59,30 @@ async def create_user(
 async def update_user(
     conn: AsyncConnection[DictRow], user_id: int, body: UserUpdate
 ) -> bool:
-    cur = await conn.execute(
-        """
-        UPDATE users
-        SET name = COALESCE(%s, name),
-            role = COALESCE(%s, role)
-        WHERE id = %s
-        RETURNING id
-        """,
-        (body.name, body.role, user_id),
-    )
-    return await cur.fetchone() is not None
+    async with conn.transaction():
+        cur = await conn.execute(
+            """
+            UPDATE users
+            SET name = COALESCE(%s, name),
+                role = COALESCE(%s, role)
+            WHERE id = %s
+            RETURNING id
+            """,
+            (body.name, body.role, user_id),
+        )
+        if await cur.fetchone() is None:
+            return False
+
+        if body.role == "viewer":
+            await conn.execute(
+                """
+                DELETE FROM robot_permissions
+                WHERE user_id = %s AND permission = 'control'
+                """,
+                (user_id,),
+            )
+
+    return True
 
 
 async def lock_user(conn: AsyncConnection[DictRow], user_id: int) -> bool:
