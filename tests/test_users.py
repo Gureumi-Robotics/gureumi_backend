@@ -484,3 +484,23 @@ async def test_reject_invalid_robot_permissions(username, other_username):
     assert missing_get.status_code == 404
     assert missing_put.status_code == 404
     assert permissions_of(after)[ROBOT_ID] == permission(view=False)
+
+
+@pytest.mark.anyio
+async def test_changing_role_to_viewer_removes_control(username, other_username):
+    set_role(username, "admin")
+    set_role(other_username, "operator")
+    other_id = user_id(other_username)
+    url = f"/users/{other_id}/robot-permissions"
+    both = {"robot_id": ROBOT_ID, "view": True, "control": True}
+
+    async with new_client() as client:
+        await login(client, username)
+        await client.put(url, json=[both])
+        await client.patch(f"/users/{other_id}", json={"name": "Renamed"})
+        renamed = await client.get(url)
+        await client.patch(f"/users/{other_id}", json={"role": "viewer"})
+        demoted = await client.get(url)
+
+    assert permissions_of(renamed)[ROBOT_ID] == both
+    assert permissions_of(demoted)[ROBOT_ID] == {**both, "control": False}
