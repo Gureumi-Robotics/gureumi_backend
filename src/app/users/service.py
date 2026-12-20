@@ -5,7 +5,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.rows import DictRow
 
 from app.auth.service import delete_user_sessions, hash_password
-from app.users.schemas import UserCreate, UserUpdate
+from app.users.schemas import RobotPermission, UserCreate, UserUpdate
 
 
 async def list_users(conn: AsyncConnection[DictRow]) -> list[DictRow]:
@@ -122,3 +122,70 @@ async def reset_password(
 
     await delete_user_sessions(conn, user_id)
     return True
+
+
+async def get_user_role(conn: AsyncConnection[DictRow], user_id: int) -> str | None:
+    cur = await conn.execute("SELECT role FROM users WHERE id = %s", (user_id,))
+    row = await cur.fetchone()
+    return row["role"] if row else None
+
+
+async def list_robot_permissions(
+    conn: AsyncConnection[DictRow], user_id: int
+) -> list[DictRow]:
+    cur = await conn.execute(
+        """
+        SELECT robot_settings.robot_id,
+               users.role = 'admin'
+                   OR COALESCE(bool_or(permissions.permission = 'view'), false) AS view,
+               users.role = 'admin'
+                   OR COALESCE(bool_or(permissions.permission = 'control'), false) AS control
+        FROM users
+        CROSS JOIN robot_settings
+        LEFT JOIN robot_permissions AS permissions
+               ON permissions.user_id = users.id
+              AND permissions.robot_id = robot_settings.robot_id
+        WHERE users.id = %s
+        GROUP BY robot_settings.robot_id, users.role
+        ORDER BY robot_settings.robot_id
+        """,
+        (user_id,),
+    )
+    return await cur.fetchall()
+
+
+async def robots_exist(conn: AsyncConnection[DictRow], robot_ids: list[int]) -> bool:
+    cur = await conn.execute(
+        "SELECT count(*) AS count FROM robot_settings WHERE robot_id = ANY(%s)",
+        (robot_ids,),
+    )
+    row = await cur.fetchone()
+    assert row is not None
+    return row["count"] == len(set(robot_ids))
+
+
+async def replace_robot_permissions(
+    conn: AsyncConnection[DictRow], user_id: int, permissions: list[RobotPermission]
+) -> None:
+    rows = [
+        (user_id, permission.robot_id, name)
+        for permission in permissions
+        for name, granted in (
+            ("view", permission.view),
+            ("control", permission.control),
+        )
+        if granted
+    ]
+    async with conn.transaction():
+        await conn.execute(
+            "DELETE FROM robot_permissions WHERE user_id = %s AND robot_id = ANY(%s)",
+            (user_id, [permission.robot_id for permission in permissions]),
+        )
+        async with conn.cursor() as cur:
+            await cur.executemany(
+                """
+                INSERT INTO robot_permissions (user_id, robot_id, permission)
+                VALUES (%s, %s, %s)
+                """,
+                rows,
+            )

@@ -409,3 +409,78 @@ async def test_reset_password_requires_admin(username, other_username):
         )
 
     assert response.status_code == 403
+
+
+ROBOT_ID = 101
+
+
+def permissions_of(response) -> dict[int, dict]:
+    return {permission["robot_id"]: permission for permission in response.json()}
+
+
+@pytest.mark.anyio
+async def test_save_robot_permissions(username, other_username):
+    set_role(username, "admin")
+    set_role(other_username, "operator")
+    url = f"/users/{user_id(other_username)}/robot-permissions"
+
+    async with new_client() as client:
+        await login(client, username)
+        before = await client.get(url)
+        saved = await client.put(
+            url, json=[{"robot_id": ROBOT_ID, "view": True, "control": True}]
+        )
+        after = await client.get(url)
+        cleared = await client.put(
+            url, json=[{"robot_id": ROBOT_ID, "view": False, "control": False}]
+        )
+
+    none = {"robot_id": ROBOT_ID, "view": False, "control": False}
+    both = {"robot_id": ROBOT_ID, "view": True, "control": True}
+    assert permissions_of(before)[ROBOT_ID] == none
+    assert saved.status_code == 200
+    assert permissions_of(saved)[ROBOT_ID] == both
+    assert permissions_of(after)[ROBOT_ID] == both
+    assert permissions_of(cleared)[ROBOT_ID] == none
+
+
+@pytest.mark.anyio
+async def test_admin_has_all_robot_permissions(username):
+    set_role(username, "admin")
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.get(f"/users/{user_id(username)}/robot-permissions")
+
+    permissions = response.json()
+    assert permissions
+    assert all(p["view"] and p["control"] for p in permissions)
+
+
+@pytest.mark.anyio
+async def test_reject_invalid_robot_permissions(username, other_username):
+    set_role(username, "admin")
+    url = f"/users/{user_id(other_username)}/robot-permissions"
+
+    def permission(robot_id=ROBOT_ID, view=True, control=False):
+        return {"robot_id": robot_id, "view": view, "control": control}
+
+    async with new_client() as client:
+        await login(client, username)
+        control_only = await client.put(
+            url, json=[permission(view=False, control=True)]
+        )
+        viewer_control = await client.put(url, json=[permission(control=True)])
+        unknown_robot = await client.put(url, json=[permission(robot_id=0)])
+        duplicated = await client.put(url, json=[permission(), permission()])
+        missing_get = await client.get("/users/0/robot-permissions")
+        missing_put = await client.put("/users/0/robot-permissions", json=[])
+        after = await client.get(url)
+
+    assert control_only.status_code == 422
+    assert viewer_control.status_code == 422
+    assert unknown_robot.status_code == 422
+    assert duplicated.status_code == 422
+    assert missing_get.status_code == 404
+    assert missing_put.status_code == 404
+    assert permissions_of(after)[ROBOT_ID] == permission(view=False)
