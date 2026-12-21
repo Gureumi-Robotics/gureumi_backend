@@ -9,7 +9,13 @@ import yaml
 from PIL import Image
 
 from app.maps.drawing import DrawingResult, DrawingStore
-from app.maps.schemas import MAP_ID_PATTERN, MapMetadata, MapOrigin, MapSource
+from app.maps.schemas import (
+    MAP_ID_PATTERN,
+    MapDisplay,
+    MapMetadata,
+    MapOrigin,
+    MapSource,
+)
 
 
 class MapNotFoundError(Exception):
@@ -42,6 +48,11 @@ class MapSnapshot:
             negate=self.source.negate,
             occupied_thresh=self.source.occupied_thresh,
             free_thresh=self.source.free_thresh,
+            display=MapDisplay(
+                width=self.height,
+                height=self.width,
+                matrix=(0, 1, -1, 0, self.height, 0),
+            ),
         )
 
 

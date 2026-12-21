@@ -62,12 +62,23 @@ def get_map(
     request: Request,
     response: Response,
     snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
+    drawing_result: Annotated[DrawingResult, Depends(load_drawing)],
 ):
     response.headers["Cache-Control"] = "no-store"
     image_url = request.url_for("get_map_image", map_id=map_id).include_query_params(
         version=snapshot.version
     )
-    return snapshot.metadata(map_id, f"{image_url.path}?{image_url.query}")
+    metadata = snapshot.metadata(map_id, f"{image_url.path}?{image_url.query}")
+    if drawing_result.drawing is not None:
+        drawing = drawing_result.drawing
+        svg_url = request.url_for("get_map_svg", map_id=map_id).include_query_params(
+            version=drawing.version
+        )
+        metadata.svg_url = f"{svg_url.path}?{svg_url.query}"
+        metadata.svg_version = drawing.version
+    if drawing_result.warning is not None:
+        metadata.warnings = [drawing_result.warning]
+    return metadata
 
 
 @router.get("/{map_id}/image.png", responses={409: {"description": "지도 버전 변경"}})
