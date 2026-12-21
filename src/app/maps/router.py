@@ -15,6 +15,7 @@ from fastapi import (
 from app.auth.dependencies import get_current_user
 from app.maps import service
 from app.maps.dependencies import get_map_store
+from app.maps.drawing import DrawingResult
 from app.maps.schemas import MAP_ID_PATTERN, MapMetadata
 
 router = APIRouter(
@@ -47,6 +48,14 @@ def load_map(
         ) from None
 
 
+def load_drawing(
+    map_id: MapId,
+    snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
+    store: Annotated[service.MapStore, Depends(get_map_store)],
+) -> DrawingResult:
+    return store.load_drawing(map_id, snapshot)
+
+
 @router.get("/{map_id}", response_model=MapMetadata)
 def get_map(
     map_id: MapId,
@@ -77,5 +86,32 @@ def get_map_image(
         headers={
             "Cache-Control": "private, max-age=31536000, immutable",
             "ETag": f'"{snapshot.version}"',
+        },
+    )
+
+
+@router.get("/{map_id}/map.svg", responses={409: {"description": "SVG 버전 변경"}})
+def get_map_svg(
+    drawing_result: Annotated[DrawingResult, Depends(load_drawing)],
+    version: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")],
+):
+    drawing = drawing_result.drawing
+    if drawing is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "사용할 수 있는 SVG 도면이 없습니다."
+        )
+    if version != drawing.version:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "SVG 도면이 변경되었습니다. 지도 정보를 다시 조회해 주세요.",
+        )
+    return Response(
+        content=drawing.svg,
+        media_type="image/svg+xml",
+        headers={
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "ETag": f'"{drawing.version}"',
+            "Content-Security-Policy": "default-src 'none'",
+            "X-Content-Type-Options": "nosniff",
         },
     )
