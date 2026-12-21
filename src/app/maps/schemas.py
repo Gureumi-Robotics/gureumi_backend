@@ -29,6 +29,16 @@ class MapOrigin(BaseModel):
     yaw: float
 
 
+# SVG를 사용할 수 없을 때 반환할 경고의 데이터 형태와 타입을 정의한다.
+class MapWarning(BaseModel):
+    # FE가 경고 종류를 구분하는 코드다. Literal에 나열한 값만 허용한다.
+    code: Literal[
+        "SVG_MISSING", "SVG_SOURCE_MISMATCH", "SVG_INVALID", "SVG_READ_FAILED"
+    ]
+    # 사용자에게 안내할 경고 문구다.
+    message: str
+
+
 class MapMetadata(BaseModel):
     map_id: str
     version: str

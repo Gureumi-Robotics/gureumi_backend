@@ -8,6 +8,7 @@ from threading import Lock
 import yaml
 from PIL import Image
 
+from app.maps.drawing import DrawingResult, DrawingStore
 from app.maps.schemas import MAP_ID_PATTERN, MapMetadata, MapOrigin, MapSource
 
 
@@ -50,6 +51,7 @@ class MapStore:
         self._cache: dict[str, MapSnapshot] = {}
         self._map_locks: dict[str, Lock] = {}
         self._locks_guard = Lock()
+        self._drawings = DrawingStore()
 
     def load(self, map_id: str) -> MapSnapshot:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
@@ -108,3 +110,13 @@ class MapStore:
             )
             self._cache[map_id] = snapshot
             return snapshot
+
+    def load_drawing(self, map_id: str, snapshot: MapSnapshot) -> DrawingResult:
+        if not re.fullmatch(MAP_ID_PATTERN, map_id):
+            raise MapNotFoundError()
+        directory = (self.directory / map_id).resolve()
+        if directory.parent != self.directory:
+            raise MapNotFoundError()
+        return self._drawings.load(
+            map_id, directory, snapshot.width, snapshot.height, snapshot.version
+        )
