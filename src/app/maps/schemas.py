@@ -29,6 +29,12 @@ class MapOrigin(BaseModel):
     yaw: float
 
 
+class MapDisplay(BaseModel):
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    matrix: tuple[float, float, float, float, float, float]
+
+
 # SVG를 사용할 수 없을 때 반환할 경고의 데이터 형태와 타입을 정의한다.
 class MapWarning(BaseModel):
     # FE가 경고 종류를 구분하는 코드다. Literal에 나열한 값만 허용한다.
@@ -51,3 +57,7 @@ class MapMetadata(BaseModel):
     negate: Literal[0, 1]
     occupied_thresh: float
     free_thresh: float
+    svg_url: str | None = None
+    svg_version: str | None = None
+    display: MapDisplay
+    warnings: list[MapWarning] = Field(default_factory=list)
