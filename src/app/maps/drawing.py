@@ -14,6 +14,7 @@ from app.maps.svg import (
 logger = logging.getLogger("uvicorn.error")
 
 
+# SVG 파일 조회 및 검증 결과 캐시 관리
 @dataclass(frozen=True)
 class MapDrawing:
     svg: bytes
