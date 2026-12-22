@@ -76,6 +76,8 @@ def test_generation_keeps_walls_doorway_and_unknown_region_and_removes_speck(neg
     assert root.get("data-coordinate-space") == "schematic-source-grid"
     assert root.find("s:rect", NS) is None
     assert root.find("s:path[@fill='#ffffff']", NS) is not None
+    assert root.find("s:path[@fill='#ffffff']", NS).get("data-role") == "floor"
+    assert root.find("s:path[@fill='none']", NS).get("data-role") == "wall"
     walls = render_strokes(svg)
     assert walls[195:225, 150:280].any()
     assert walls[45:75, 80:140].any()
@@ -118,6 +120,7 @@ def test_retained_compact_obstacle_has_visible_outline():
     root = ET.fromstring(svg)
     obstacles = root.findall("s:path[@fill='#5f6368']", NS)
     assert obstacles
+    assert all(path.get("data-role") == "obstacle" for path in obstacles)
     contours = [
         np.asarray(
             [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", item.get("d"))],

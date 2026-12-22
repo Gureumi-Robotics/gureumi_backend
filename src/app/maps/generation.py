@@ -293,6 +293,7 @@ def generate_svg(
         f"{{{SVG_NAMESPACE}}}path",
         {
             "d": " ".join(_path(polygon, True) for polygon in floor),
+            "data-role": "floor",
             "fill": "#ffffff",
             "fill-rule": "evenodd",
         },
@@ -303,6 +304,7 @@ def generate_svg(
             f"{{{SVG_NAMESPACE}}}path",
             {
                 "d": _path(obstacle, True),
+                "data-role": "obstacle",
                 "fill": "#5f6368",
                 "stroke": "#5f6368",
                 "stroke-width": "0.5",
@@ -315,6 +317,7 @@ def generate_svg(
             "d": " ".join(_path(line, False) for line in line_shapes)
             if line_shapes
             else "M0 0",
+            "data-role": "wall",
             "fill": "none",
             "stroke": "#5f6368",
             "stroke-width": "0.5",
