@@ -1,7 +1,13 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
+# 지도 입력과 응답 정의
 MAP_ID_PATTERN = r"^[a-zA-Z0-9_-]{1,64}$"
 
 
@@ -39,7 +45,12 @@ class MapDisplay(BaseModel):
 class MapWarning(BaseModel):
     # FE가 경고 종류를 구분하는 코드다. Literal에 나열한 값만 허용한다.
     code: Literal[
-        "SVG_MISSING", "SVG_SOURCE_MISMATCH", "SVG_INVALID", "SVG_READ_FAILED"
+        "SVG_MISSING",
+        "SVG_SOURCE_MISMATCH",
+        "SVG_INVALID",
+        "SVG_READ_FAILED",
+        "DISPLAY_ROTATION_SOURCE_MISMATCH",
+        "DISPLAY_ROTATION_INVALID",
     ]
     # 사용자에게 안내할 경고 문구다.
     message: str
