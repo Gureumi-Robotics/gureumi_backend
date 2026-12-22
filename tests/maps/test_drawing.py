@@ -66,7 +66,7 @@ def test_deleted_drawing_does_not_return_cached_bytes(tmp_path):
 
 def test_invalid_drawing_warning_is_cached_and_logged(tmp_path, caplog):
     path = write_drawing(tmp_path)
-    path.write_text(path.read_text().replace('<path ', '<path onload="alert(1)" '))
+    path.write_text(path.read_text().replace("<path ", '<path onload="alert(1)" '))
     store = DrawingStore()
     first = store.load("room", tmp_path, 3, 2, VERSION)
     assert first.drawing is None
