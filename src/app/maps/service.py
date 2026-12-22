@@ -8,6 +8,7 @@ from threading import Lock
 import yaml
 from PIL import Image
 
+from app.maps.display import DisplayResult, load_display
 from app.maps.drawing import DrawingResult, DrawingStore
 from app.maps.schemas import (
     MAP_ID_PATTERN,
@@ -18,6 +19,7 @@ from app.maps.schemas import (
 )
 
 
+# 원본 지도 조회 및 SVG, 표시 설정 연결
 class MapNotFoundError(Exception):
     pass
 
@@ -31,7 +33,7 @@ class MapSnapshot:
     version: str
     fingerprint: tuple[bytes, tuple[int, int, int]]
 
-    def metadata(self, map_id: str, image_url: str) -> MapMetadata:
+    def metadata(self, map_id: str, image_url: str, display: MapDisplay) -> MapMetadata:
         return MapMetadata(
             map_id=map_id,
             version=self.version,
@@ -48,11 +50,7 @@ class MapSnapshot:
             negate=self.source.negate,
             occupied_thresh=self.source.occupied_thresh,
             free_thresh=self.source.free_thresh,
-            display=MapDisplay(
-                width=self.height,
-                height=self.width,
-                matrix=(0, 1, -1, 0, self.height, 0),
-            ),
+            display=display,
         )
 
 
@@ -128,4 +126,10 @@ class MapStore:
         directory = self._map_directory(map_id)
         return self._drawings.load(
             map_id, directory, snapshot.width, snapshot.height, snapshot.version
+        )
+
+    def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:
+        directory = self._map_directory(map_id)
+        return load_display(
+            directory, snapshot.width, snapshot.height, snapshot.version
         )

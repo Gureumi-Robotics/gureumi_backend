@@ -15,9 +15,11 @@ from fastapi import (
 from app.auth.dependencies import get_current_user
 from app.maps import service
 from app.maps.dependencies import get_map_store
+from app.maps.display import DisplayResult
 from app.maps.drawing import DrawingResult
 from app.maps.schemas import MAP_ID_PATTERN, MapMetadata
 
+# 지도 메타데이터, PNG 및 SVG 조회 API
 router = APIRouter(
     prefix="/maps",
     tags=["maps"],
@@ -48,6 +50,14 @@ def load_map(
         ) from None
 
 
+def load_display(
+    map_id: MapId,
+    snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
+    store: Annotated[service.MapStore, Depends(get_map_store)],
+) -> DisplayResult:
+    return store.load_display(map_id, snapshot)
+
+
 def load_drawing(
     map_id: MapId,
     snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
@@ -63,12 +73,15 @@ def get_map(
     response: Response,
     snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
     drawing_result: Annotated[DrawingResult, Depends(load_drawing)],
+    display_result: Annotated[DisplayResult, Depends(load_display)],
 ):
     response.headers["Cache-Control"] = "no-store"
     image_url = request.url_for("get_map_image", map_id=map_id).include_query_params(
         version=snapshot.version
     )
-    metadata = snapshot.metadata(map_id, f"{image_url.path}?{image_url.query}")
+    metadata = snapshot.metadata(
+        map_id, f"{image_url.path}?{image_url.query}", display=display_result.display
+    )
     if drawing_result.drawing is not None:
         drawing = drawing_result.drawing
         svg_url = request.url_for("get_map_svg", map_id=map_id).include_query_params(
@@ -78,6 +91,8 @@ def get_map(
         metadata.svg_version = drawing.version
     if drawing_result.warning is not None:
         metadata.warnings = [drawing_result.warning]
+    if display_result.warning is not None:
+        metadata.warnings.append(display_result.warning)
     return metadata
 
 
