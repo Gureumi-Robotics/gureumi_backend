@@ -64,15 +64,17 @@ class MapStore:
         self._locks_guard = Lock()
         self._drawings = DrawingStore()
 
-    def load(self, map_id: str) -> MapSnapshot:
+    def _map_directory(self, map_id: str) -> Path:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
             raise MapNotFoundError()
-
-        # TODO: 로봇 수신 기능 연결 후 폴더 읽기를 수신 데이터 처리로 교체
         directory = (self.directory / map_id).resolve()
         if directory.parent != self.directory:
             raise MapNotFoundError()
+        return directory
 
+    def load(self, map_id: str) -> MapSnapshot:
+        # TODO: 로봇 수신 기능 연결 후 폴더 읽기를 수신 데이터 처리로 교체
+        directory = self._map_directory(map_id)
         yaml_path = directory / "map.yaml"
         try:
             yaml_path.stat()
@@ -123,11 +125,7 @@ class MapStore:
             return snapshot
 
     def load_drawing(self, map_id: str, snapshot: MapSnapshot) -> DrawingResult:
-        if not re.fullmatch(MAP_ID_PATTERN, map_id):
-            raise MapNotFoundError()
-        directory = (self.directory / map_id).resolve()
-        if directory.parent != self.directory:
-            raise MapNotFoundError()
+        directory = self._map_directory(map_id)
         return self._drawings.load(
             map_id, directory, snapshot.width, snapshot.height, snapshot.version
         )
