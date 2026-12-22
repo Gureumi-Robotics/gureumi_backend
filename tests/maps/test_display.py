@@ -122,3 +122,13 @@ def test_invalid_rotation_reason_is_logged_once_per_file_change(
     assert (
         sum("map.display_rejected" in record.message for record in caplog.records) == 2
     )
+
+
+@pytest.mark.parametrize("svg_settings", [{"max_error_m": 0.075}, "invalid"])
+def test_svg_settings_do_not_disable_server_rotation(client, map_files, svg_settings):
+    save_settings(map_files, rotation_deg=5, svg=svg_settings)
+    metadata = client.get("/maps/room").json()
+    assert metadata["display"] == rotated_display(3, 2, 5).model_dump(mode="json")
+    assert "DISPLAY_ROTATION_INVALID" not in [
+        warning["code"] for warning in metadata["warnings"]
+    ]

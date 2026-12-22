@@ -32,7 +32,7 @@ class MapDisplaySettings(BaseModel):
     source_version: str = Field(pattern=r"^[a-f0-9]{64}$")
     # 기존 90도 표시 방향에 더할 각도다. 시계 방향 양수이며 자동 추정하지 않는다.
     rotation_deg: StrictFloat
-    # 생성 명령에서만 검증한다. 잘못된 생성 수치가 서버 회전을 막지 않게 한다.
+    # SVG 변환 설정은 표시 회전 검증에서 제외한다.
     svg: Any = None
 
 
@@ -40,7 +40,6 @@ class MapDisplaySettings(BaseModel):
 class DisplayResult:
     display: MapDisplay
     warning: MapWarning | None = None
-    settings: MapDisplaySettings | None = None
 
 
 def rotated_display(width: int, height: int, rotation_deg: float = 0) -> MapDisplay:
@@ -96,9 +95,7 @@ def load_display(
                     message="지도 표시 설정의 버전이 달라 기본 방향으로 표시합니다.",
                 ),
             )
-        return DisplayResult(
-            rotated_display(width, height, settings.rotation_deg), settings=settings
-        )
+        return DisplayResult(rotated_display(width, height, settings.rotation_deg))
     except FileNotFoundError:
         return DisplayResult(default)
     except (OSError, RuntimeError, ValueError, yaml.YAMLError) as exc:
