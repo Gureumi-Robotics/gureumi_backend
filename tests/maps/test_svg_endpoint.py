@@ -35,7 +35,9 @@ def test_svg_endpoint_returns_authenticated_image_with_headers(client, map_files
     assert response.headers["content-security-policy"] == "default-src 'none'"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert hashlib.sha256(response.content).hexdigest() == drawing.version
-    assert ET.fromstring(response.content).get("data-source-version") == snapshot.version
+    assert (
+        ET.fromstring(response.content).get("data-source-version") == snapshot.version
+    )
 
 
 def test_svg_endpoint_rejects_outdated_version(client, map_files):
