@@ -1,12 +1,5 @@
 # 기준 원본 지도 버전
 source_version: 6ae138b4279fb3c361eb2a6e17bc9fe19b448881eb4da3a3a0dcf8b35a441266
 
-# 추가 보정각, 도 단위, 시계 방향 양수. 변경 후 SVG 재생성 필요
+# 추가 보정각, 도 단위, 시계 방향 양수. 변경 후 SVG 변환 결과 갱신 필요
 rotation_deg: -6.2
-
-# SVG 정리 설정은 생략하면 기본값 사용
-# svg:
-#   min_component_area_m2: 0.02
-#   min_feature_length_m: 0.3
-#   simplify_tolerance_m: 0.1
-#   unknown_pixel_value: 205
