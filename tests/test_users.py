@@ -1,8 +1,12 @@
 import secrets
 
+import psycopg
 import pytest
+from psycopg.rows import dict_row
 
-from app.auth.config import LOGIN_MAX_FAILURES
+from app.auth.config import LOGIN_MAX_FAILURES, SESSION_COOKIE_NAME
+from app.config import settings
+from app.web.router import can_view_robot
 from helpers import login, new_client, run_sql
 
 
@@ -504,3 +508,68 @@ async def test_changing_role_to_viewer_removes_control(username, other_username)
 
     assert permissions_of(renamed)[ROBOT_ID] == both
     assert permissions_of(demoted)[ROBOT_ID] == {**both, "control": False}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", ["operator", "viewer"])
+async def test_new_user_can_view_all_robots(username, new_username, role):
+    set_role(username, "admin")
+
+    async with new_client() as admin:
+        await login(admin, username)
+        created = await admin.post("/users", json=new_user(new_username, role=role))
+        response = await admin.get(f"/users/{created.json()['id']}/robot-permissions")
+
+    permissions = response.json()
+    assert permissions
+    assert all(p["view"] and not p["control"] for p in permissions)
+
+
+@pytest.mark.anyio
+async def test_new_admin_has_no_permission_rows(username, new_username):
+    set_role(username, "admin")
+
+    async with new_client() as admin:
+        await login(admin, username)
+        created = await admin.post("/users", json=new_user(new_username, role="admin"))
+
+    row = run_sql(
+        "SELECT count(*) FROM robot_permissions WHERE user_id = %s",
+        (created.json()["id"],),
+    )
+    assert row == (0,)
+
+
+@pytest.mark.anyio
+async def test_turned_off_default_view_stays_off(username, new_username):
+    set_role(username, "admin")
+    off = {"robot_id": ROBOT_ID, "view": False, "control": False}
+
+    async with new_client() as admin:
+        await login(admin, username)
+        created = await admin.post("/users", json=new_user(new_username))
+        new_id = created.json()["id"]
+        url = f"/users/{new_id}/robot-permissions"
+        await admin.put(url, json=[off])
+        await admin.patch(f"/users/{new_id}", json={"name": "Renamed"})
+        after = await admin.get(url)
+
+    assert permissions_of(after)[ROBOT_ID] == off
+
+
+@pytest.mark.anyio
+async def test_new_user_can_open_status_socket(username, new_username):
+    set_role(username, "admin")
+
+    async with new_client() as admin:
+        await login(admin, username)
+        await admin.post("/users", json=new_user(new_username))
+
+    async with new_client() as client:
+        await login(client, new_username, "new-password")
+        token = client.cookies[SESSION_COOKIE_NAME]
+
+    async with await psycopg.AsyncConnection.connect(
+        settings.DATABASE_URL.get_secret_value(), row_factory=dict_row, autocommit=True
+    ) as conn:
+        assert await can_view_robot(conn, token)

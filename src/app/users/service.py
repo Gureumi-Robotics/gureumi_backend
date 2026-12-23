@@ -39,21 +39,34 @@ async def create_user(
 ) -> int | None:
     password_hash = await asyncio.to_thread(hash_password, body.password)
     try:
-        cur = await conn.execute(
-            """
-            INSERT INTO users
-                (username, name, role, password_hash, created_by, must_change_password)
-            VALUES (%s, %s, %s, %s, %s, true)
-            RETURNING id
-            """,
-            (body.username, body.name, body.role, password_hash, created_by),
-        )
+        # 사용자 생성과 기본 권한 부여를 함께 처리. 하나라도 실패하면 모두 취소
+        async with conn.transaction():
+            cur = await conn.execute(
+                """
+                INSERT INTO users
+                    (username, name, role, password_hash, created_by, must_change_password)
+                VALUES (%s, %s, %s, %s, %s, true)
+                RETURNING id
+                """,
+                (body.username, body.name, body.role, password_hash, created_by),
+            )
+            row = await cur.fetchone()
+            assert row is not None
+            user_id = row["id"]
+
+            # 관리자는 항상 전체 권한이라 제외. 나머지는 등록된 모든 호기 조회 권한 부여
+            if body.role != "admin":
+                await conn.execute(
+                    """
+                    INSERT INTO robot_permissions (user_id, robot_id, permission)
+                    SELECT %s, robot_id, 'view' FROM robot_settings
+                    """,
+                    (user_id,),
+                )
     except UniqueViolation:
         return None
 
-    row = await cur.fetchone()
-    assert row is not None
-    return row["id"]
+    return user_id
 
 
 async def update_user(
