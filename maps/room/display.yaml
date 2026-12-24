@@ -1,0 +1,5 @@
+# 기준 원본 지도 버전
+source_version: 6ae138b4279fb3c361eb2a6e17bc9fe19b448881eb4da3a3a0dcf8b35a441266
+
+# 추가 보정각, 도 단위, 시계 방향 양수. 변경 후 SVG 변환 결과 갱신 필요
+rotation_deg: -6.2

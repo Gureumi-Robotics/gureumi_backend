@@ -32,14 +32,14 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
-      - run: uv sync --locked
+      - run: uv sync --locked --group map-tools
 
       - name: Lint
-        run: uv run ruff check .
+        run: uv run --group map-tools ruff check .
 
       # 서비스 컨테이너는 코드보다 먼저 떠서 schema.sql을 직접 못 읽으므로 여기서 적용
       - name: Apply schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/schema.sql
 
       - name: Test
-        run: uv run pytest
+        run: uv run --group map-tools pytest

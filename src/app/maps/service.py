@@ -8,9 +8,18 @@ from threading import Lock
 import yaml
 from PIL import Image
 
-from app.maps.schemas import MAP_ID_PATTERN, MapMetadata, MapOrigin, MapSource
+from app.maps.display import DisplayResult, load_display
+from app.maps.drawing import DrawingResult, DrawingStore
+from app.maps.schemas import (
+    MAP_ID_PATTERN,
+    MapDisplay,
+    MapMetadata,
+    MapOrigin,
+    MapSource,
+)
 
 
+# 원본 지도 조회 및 SVG, 표시 설정 연결
 class MapNotFoundError(Exception):
     pass
 
@@ -24,7 +33,7 @@ class MapSnapshot:
     version: str
     fingerprint: tuple[bytes, tuple[int, int, int]]
 
-    def metadata(self, map_id: str, image_url: str) -> MapMetadata:
+    def metadata(self, map_id: str, image_url: str, display: MapDisplay) -> MapMetadata:
         return MapMetadata(
             map_id=map_id,
             version=self.version,
@@ -41,6 +50,7 @@ class MapSnapshot:
             negate=self.source.negate,
             occupied_thresh=self.source.occupied_thresh,
             free_thresh=self.source.free_thresh,
+            display=display,
         )
 
 
@@ -50,16 +60,19 @@ class MapStore:
         self._cache: dict[str, MapSnapshot] = {}
         self._map_locks: dict[str, Lock] = {}
         self._locks_guard = Lock()
+        self._drawings = DrawingStore()
 
-    def load(self, map_id: str) -> MapSnapshot:
+    def _map_directory(self, map_id: str) -> Path:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
             raise MapNotFoundError()
-
-        # TODO: 로봇 수신 기능 연결 후 폴더 읽기를 수신 데이터 처리로 교체
         directory = (self.directory / map_id).resolve()
         if directory.parent != self.directory:
             raise MapNotFoundError()
+        return directory
 
+    def load(self, map_id: str) -> MapSnapshot:
+        # TODO: 로봇 수신 기능 연결 후 폴더 읽기를 수신 데이터 처리로 교체
+        directory = self._map_directory(map_id)
         yaml_path = directory / "map.yaml"
         try:
             yaml_path.stat()
@@ -108,3 +121,27 @@ class MapStore:
             )
             self._cache[map_id] = snapshot
             return snapshot
+
+    def load_drawing(
+        self,
+        map_id: str,
+        snapshot: MapSnapshot,
+        display: DisplayResult | None = None,
+    ) -> DrawingResult:
+        directory = self._map_directory(map_id)
+        if display is None:
+            display = self.load_display(map_id, snapshot)
+        return self._drawings.load(
+            map_id,
+            directory,
+            snapshot.width,
+            snapshot.height,
+            snapshot.version,
+            display.rotation_deg,
+        )
+
+    def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:
+        directory = self._map_directory(map_id)
+        return load_display(
+            directory, snapshot.width, snapshot.height, snapshot.version
+        )

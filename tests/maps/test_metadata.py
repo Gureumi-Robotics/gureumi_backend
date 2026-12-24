@@ -26,6 +26,15 @@ def test_metadata_matches_source_and_png(client):
         "negate": 0,
         "occupied_thresh": 0.65,
         "free_thresh": 0.25,
+        "svg_url": None,
+        "svg_version": None,
+        "display": {"width": 2, "height": 3, "matrix": [0, 1, -1, 0, 2, 0]},
+        "warnings": [
+            {
+                "code": "SVG_MISSING",
+                "message": "SVG 도면이 없어 원본 지도를 표시합니다.",
+            }
+        ],
     }
     assert client.get(metadata["image_url"]).status_code == 200
 
