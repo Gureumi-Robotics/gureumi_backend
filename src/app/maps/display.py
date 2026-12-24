@@ -40,6 +40,7 @@ class MapDisplaySettings(BaseModel):
 class DisplayResult:
     display: MapDisplay
     warning: MapWarning | None = None
+    rotation_deg: float = 0.0
 
 
 def rotated_display(width: int, height: int, rotation_deg: float = 0) -> MapDisplay:
@@ -95,7 +96,10 @@ def load_display(
                     message="지도 표시 설정의 버전이 달라 기본 방향으로 표시합니다.",
                 ),
             )
-        return DisplayResult(rotated_display(width, height, settings.rotation_deg))
+        return DisplayResult(
+            rotated_display(width, height, settings.rotation_deg),
+            rotation_deg=settings.rotation_deg,
+        )
     except FileNotFoundError:
         return DisplayResult(default)
     except (OSError, RuntimeError, ValueError, yaml.YAMLError) as exc:

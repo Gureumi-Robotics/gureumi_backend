@@ -6,6 +6,7 @@ from threading import Lock
 
 from app.maps.schemas import MapWarning
 from app.maps.svg import (
+    SvgRotationMismatchError,
     SvgSourceMismatchError,
     SvgValidationError,
     validate_svg,
@@ -28,8 +29,8 @@ class DrawingResult:
 
 
 # 지도 캐시 재사용 여부 판단
-# 원본 버전, 원본 가로, 원본 세로, SVG 파일 식별 번호, 내용 수정 시각, 메타데이터 변경 시각, 파일 용량
-DrawingFingerprint = tuple[str, int, int, int, int, int, int]
+# 원본 버전, 원본 가로와 세로, 회전각, SVG 파일 식별 번호, 두 변경 시각, 파일 용량
+DrawingFingerprint = tuple[str, int, int, float, int, int, int, int]
 
 
 class DrawingStore:
@@ -39,7 +40,13 @@ class DrawingStore:
         self._guard = Lock()
 
     def load(
-        self, map_id: str, directory: Path, width: int, height: int, source_version: str
+        self,
+        map_id: str,
+        directory: Path,
+        width: int,
+        height: int,
+        source_version: str,
+        rotation_deg: float = 0.0,
     ) -> DrawingResult:
         with self._guard:
             lock = self._locks.setdefault(map_id, Lock())
@@ -68,6 +75,7 @@ class DrawingStore:
                     source_version,
                     width,
                     height,
+                    rotation_deg,
                     stat.st_ino,
                     stat.st_mtime_ns,
                     stat.st_ctime_ns,
@@ -78,7 +86,7 @@ class DrawingStore:
                     return cached[1]
                 with path.open("rb") as file:
                     content = file.read()
-                svg = validate_svg(content, width, height, source_version)
+                svg = validate_svg(content, width, height, source_version, rotation_deg)
                 result = DrawingResult(
                     drawing=MapDrawing(svg, hashlib.sha256(svg).hexdigest())
                 )
@@ -107,6 +115,16 @@ class DrawingStore:
                     warning=MapWarning(
                         code="SVG_SOURCE_MISMATCH",
                         message="SVG 도면과 지도 버전이 달라 원본 지도를 표시합니다.",
+                    )
+                )
+            except SvgRotationMismatchError as exc:
+                logger.warning(
+                    "map.svg_rotation_mismatch map_id=%s reason=%s", map_id, exc
+                )
+                result = DrawingResult(
+                    warning=MapWarning(
+                        code="SVG_ROTATION_MISMATCH",
+                        message="현재 회전각으로 SVG를 다시 생성해 주세요. 원본 지도를 표시합니다.",
                     )
                 )
             except SvgValidationError as exc:

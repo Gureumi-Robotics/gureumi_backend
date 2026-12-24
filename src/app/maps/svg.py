@@ -29,6 +29,10 @@ class SvgSourceMismatchError(SvgValidationError):
     pass
 
 
+class SvgRotationMismatchError(SvgValidationError):
+    pass
+
+
 def numbers(value: str) -> list[float]:
     values = [float(match) for match in NUMBER.findall(value)]
     if (
@@ -40,7 +44,13 @@ def numbers(value: str) -> list[float]:
     return values
 
 
-def validate_svg(content: bytes, width: int, height: int, source_version: str) -> bytes:
+def validate_svg(
+    content: bytes,
+    width: int,
+    height: int,
+    source_version: str,
+    rotation_deg: float = 0.0,
+) -> bytes:
     try:
         root = fromstring(
             content, forbid_dtd=True, forbid_entities=True, forbid_external=True
@@ -60,6 +70,17 @@ def validate_svg(content: bytes, width: int, height: int, source_version: str) -
         or numbers(root.get("height", "")) != [height]
     ):
         raise SvgValidationError("SVG 좌표 범위 불일치")
+    declared_rotation = root.get("data-rotation-deg")
+    if declared_rotation is None:
+        if root.get("data-style") == "rectilinear":
+            raise SvgRotationMismatchError("SVG 생성 회전각 누락")
+    else:
+        if not NUMBER.fullmatch(declared_rotation) or not math.isfinite(
+            float(declared_rotation)
+        ):
+            raise SvgValidationError("SVG 생성 회전각 형식 오류")
+        if float(declared_rotation) != rotation_deg:
+            raise SvgRotationMismatchError("SVG 생성 회전각과 표시 설정 불일치")
     for element in root.iter():
         if (
             not element.tag.startswith(f"{{{SVG_NAMESPACE}}}")

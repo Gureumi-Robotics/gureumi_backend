@@ -62,8 +62,9 @@ def load_drawing(
     map_id: MapId,
     snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
     store: Annotated[service.MapStore, Depends(get_map_store)],
+    display_result: Annotated[DisplayResult, Depends(load_display)],
 ) -> DrawingResult:
-    return store.load_drawing(map_id, snapshot)
+    return store.load_drawing(map_id, snapshot, display_result)
 
 
 @router.get("/{map_id}", response_model=MapMetadata)
