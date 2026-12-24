@@ -38,9 +38,12 @@ class RobotPermission(BaseModel):
     robot_id: int
     view: bool
     control: bool
+    settings: bool
 
     @model_validator(mode="after")
-    def _control_requires_view(self) -> "RobotPermission":
+    def _requires_view(self) -> "RobotPermission":
         if self.control and not self.view:
             raise ValueError("조작 권한은 조회 권한이 있어야 줄 수 있습니다.")
+        if self.settings and not self.view:
+            raise ValueError("설정 수정 권한은 조회 권한이 있어야 줄 수 있습니다.")
         return self

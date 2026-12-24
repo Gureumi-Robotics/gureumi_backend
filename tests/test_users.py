@@ -427,25 +427,43 @@ async def test_save_robot_permissions(username, other_username):
     set_role(username, "admin")
     set_role(other_username, "operator")
     url = f"/users/{user_id(other_username)}/robot-permissions"
+    none = {"robot_id": ROBOT_ID, "view": False, "control": False, "settings": False}
+    both = {"robot_id": ROBOT_ID, "view": True, "control": True, "settings": False}
 
     async with new_client() as client:
         await login(client, username)
         before = await client.get(url)
-        saved = await client.put(
-            url, json=[{"robot_id": ROBOT_ID, "view": True, "control": True}]
-        )
+        saved = await client.put(url, json=[both])
         after = await client.get(url)
-        cleared = await client.put(
-            url, json=[{"robot_id": ROBOT_ID, "view": False, "control": False}]
-        )
+        cleared = await client.put(url, json=[none])
 
-    none = {"robot_id": ROBOT_ID, "view": False, "control": False}
-    both = {"robot_id": ROBOT_ID, "view": True, "control": True}
     assert permissions_of(before)[ROBOT_ID] == none
     assert saved.status_code == 200
     assert permissions_of(saved)[ROBOT_ID] == both
     assert permissions_of(after)[ROBOT_ID] == both
     assert permissions_of(cleared)[ROBOT_ID] == none
+
+
+@pytest.mark.anyio
+async def test_save_settings_permission(username, other_username):
+    set_role(username, "admin")
+    set_role(other_username, "operator")
+    url = f"/users/{user_id(other_username)}/robot-permissions"
+    settings_only = {
+        "robot_id": ROBOT_ID,
+        "view": True,
+        "control": False,
+        "settings": True,
+    }
+
+    async with new_client() as client:
+        await login(client, username)
+        saved = await client.put(url, json=[settings_only])
+        after = await client.get(url)
+
+    assert saved.status_code == 200
+    assert permissions_of(saved)[ROBOT_ID] == settings_only
+    assert permissions_of(after)[ROBOT_ID] == settings_only
 
 
 @pytest.mark.anyio
@@ -458,7 +476,7 @@ async def test_admin_has_all_robot_permissions(username):
 
     permissions = response.json()
     assert permissions
-    assert all(p["view"] and p["control"] for p in permissions)
+    assert all(p["view"] and p["control"] and p["settings"] for p in permissions)
 
 
 @pytest.mark.anyio
@@ -466,15 +484,24 @@ async def test_reject_invalid_robot_permissions(username, other_username):
     set_role(username, "admin")
     url = f"/users/{user_id(other_username)}/robot-permissions"
 
-    def permission(robot_id=ROBOT_ID, view=True, control=False):
-        return {"robot_id": robot_id, "view": view, "control": control}
+    def permission(robot_id=ROBOT_ID, view=True, control=False, settings=False):
+        return {
+            "robot_id": robot_id,
+            "view": view,
+            "control": control,
+            "settings": settings,
+        }
 
     async with new_client() as client:
         await login(client, username)
         control_only = await client.put(
             url, json=[permission(view=False, control=True)]
         )
+        settings_only = await client.put(
+            url, json=[permission(view=False, settings=True)]
+        )
         viewer_control = await client.put(url, json=[permission(control=True)])
+        viewer_settings = await client.put(url, json=[permission(settings=True)])
         unknown_robot = await client.put(url, json=[permission(robot_id=0)])
         duplicated = await client.put(url, json=[permission(), permission()])
         missing_get = await client.get("/users/0/robot-permissions")
@@ -482,7 +509,9 @@ async def test_reject_invalid_robot_permissions(username, other_username):
         after = await client.get(url)
 
     assert control_only.status_code == 422
+    assert settings_only.status_code == 422
     assert viewer_control.status_code == 422
+    assert viewer_settings.status_code == 422
     assert unknown_robot.status_code == 422
     assert duplicated.status_code == 422
     assert missing_get.status_code == 404
@@ -496,18 +525,22 @@ async def test_changing_role_to_viewer_removes_control(username, other_username)
     set_role(other_username, "operator")
     other_id = user_id(other_username)
     url = f"/users/{other_id}/robot-permissions"
-    both = {"robot_id": ROBOT_ID, "view": True, "control": True}
+    full = {"robot_id": ROBOT_ID, "view": True, "control": True, "settings": True}
 
     async with new_client() as client:
         await login(client, username)
-        await client.put(url, json=[both])
+        await client.put(url, json=[full])
         await client.patch(f"/users/{other_id}", json={"name": "Renamed"})
         renamed = await client.get(url)
         await client.patch(f"/users/{other_id}", json={"role": "viewer"})
         demoted = await client.get(url)
 
-    assert permissions_of(renamed)[ROBOT_ID] == both
-    assert permissions_of(demoted)[ROBOT_ID] == {**both, "control": False}
+    assert permissions_of(renamed)[ROBOT_ID] == full
+    assert permissions_of(demoted)[ROBOT_ID] == {
+        **full,
+        "control": False,
+        "settings": False,
+    }
 
 
 @pytest.mark.anyio
@@ -543,7 +576,7 @@ async def test_new_admin_has_no_permission_rows(username, new_username):
 @pytest.mark.anyio
 async def test_turned_off_default_view_stays_off(username, new_username):
     set_role(username, "admin")
-    off = {"robot_id": ROBOT_ID, "view": False, "control": False}
+    off = {"robot_id": ROBOT_ID, "view": False, "control": False, "settings": False}
 
     async with new_client() as admin:
         await login(admin, username)
