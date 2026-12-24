@@ -1,0 +1,40 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow
+
+from app.auth.dependencies import get_current_user
+from app.auth.schemas import UserResponse
+from app.database import get_db
+from app.robot import service as robot_service
+from app.users.service import has_robot_permission
+from app.web.schemas import RobotSettings
+
+# 웹 호기 설정 화면용. Jetson용 /robots/{robot_id}/settings와 분리
+router = APIRouter(
+    prefix="/robot-settings",
+    tags=["robot-settings"],
+    responses={
+        401: {"description": "로그인하지 않았거나 세션 만료"},
+        403: {"description": "호기 조회 권한 없음"},
+    },
+)
+
+
+@router.get(
+    "/{robot_id}",
+    response_model=RobotSettings,
+    responses={404: {"description": "없는 호기"}},
+)
+async def get_robot_settings(
+    robot_id: int,
+    user: UserResponse = Depends(get_current_user),
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    # 권한을 먼저 확인해 권한 없는 사용자에게 호기 존재 여부를 노출하지 않음
+    if not await has_robot_permission(conn, user.model_dump(), robot_id, "view"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "호기 조회 권한이 없습니다.")
+
+    settings = await robot_service.find_robot_settings(conn, robot_id)
+    if settings is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "호기를 찾을 수 없습니다.")
+    return settings
