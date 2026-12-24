@@ -122,10 +122,22 @@ class MapStore:
             self._cache[map_id] = snapshot
             return snapshot
 
-    def load_drawing(self, map_id: str, snapshot: MapSnapshot) -> DrawingResult:
+    def load_drawing(
+        self,
+        map_id: str,
+        snapshot: MapSnapshot,
+        display: DisplayResult | None = None,
+    ) -> DrawingResult:
         directory = self._map_directory(map_id)
+        if display is None:
+            display = self.load_display(map_id, snapshot)
         return self._drawings.load(
-            map_id, directory, snapshot.width, snapshot.height, snapshot.version
+            map_id,
+            directory,
+            snapshot.width,
+            snapshot.height,
+            snapshot.version,
+            display.rotation_deg,
         )
 
     def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:

@@ -7,14 +7,15 @@ import numpy as np
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt
 
-from app.maps.rectilinear import (
+from app.maps.display import rotated_display
+from app.maps.schemas import MapSource
+from app.maps.svg import SVG_NAMESPACE, validate_svg
+from map_tools.rectilinear import (
     orthogonal_path,
     outline_segments,
     attach_to_outline,
     source_grid_transform,
 )
-from app.maps.schemas import MapDisplay, MapSource
-from app.maps.svg import SVG_NAMESPACE, validate_svg
 
 
 # 잡선 제거, 벽 직선 정리 및 SVG 생성
@@ -157,7 +158,7 @@ def generate_svg(
     png: bytes,
     source: MapSource,
     source_version: str,
-    display: MapDisplay,
+    rotation_deg: float,
     settings: SvgGenerationSettings,
 ) -> bytes:
     if source.mode == "raw":
@@ -181,6 +182,7 @@ def generate_svg(
     free = _remove_small_components(free, minimum)
     if not free.any():
         raise ValueError("표시할 유효한 지도 영역이 없습니다.")
+    display = rotated_display(width, height, rotation_deg)
     a, b, c, d, _, _ = display.matrix
     linear = np.array([[a, c], [b, d]], dtype=np.float32)
     tolerance = settings.simplify_tolerance_m / source.resolution
@@ -280,6 +282,7 @@ def generate_svg(
             "height": str(height),
             "viewBox": f"0 0 {width} {height}",
             "data-source-version": source_version,
+            "data-rotation-deg": str(rotation_deg),
             "data-coordinate-space": "schematic-source-grid",
             "data-style": "rectilinear",
         },
@@ -326,5 +329,5 @@ def generate_svg(
         },
     )
     return validate_svg(
-        ET.tostring(root, encoding="utf-8"), width, height, source_version
+        ET.tostring(root, encoding="utf-8"), width, height, source_version, rotation_deg
     )
