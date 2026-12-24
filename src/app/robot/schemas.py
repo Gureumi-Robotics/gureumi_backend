@@ -1,7 +1,7 @@
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, TypeAdapter
 
 
 class MotorAction(StrEnum):
@@ -39,9 +39,86 @@ class DeviceTelemetry(TelemetryPayload):
     camera_temperature_status: int | None = None
 
 
+class DriveTelemetry(TelemetryPayload):
+    mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+    left_encoder_count: int = Field(ge=0, le=65_535)
+    right_encoder_count: int = Field(ge=0, le=65_535)
+    stm32_timestamp_ms: int = Field(ge=0, le=4_294_967_295)
+    left_speed_m_s: FiniteFloat
+    right_speed_m_s: FiniteFloat
+    total_distance_m: FiniteFloat
+
+
+class SensorTelemetry(TelemetryPayload):
+    device_id: str = Field(min_length=1)
+
+
+class SensorStamp(TelemetryPayload):
+    sec: int
+    nanosec: int = Field(ge=0, lt=1_000_000_000)
+
+
+class Vector3(TelemetryPayload):
+    x: FiniteFloat
+    y: FiniteFloat
+    z: FiniteFloat
+
+
+class LidarScanTelemetry(SensorTelemetry):
+    data_type: Literal["scan"]
+    lidar_connected: bool
+    lidar_status: int
+    stamp: SensorStamp
+    angle_min: FiniteFloat
+    angle_max: FiniteFloat
+    angle_increment: FiniteFloat
+    time_increment: FiniteFloat
+    scan_time: FiniteFloat
+    range_min: FiniteFloat
+    range_max: FiniteFloat
+    ranges: list[FiniteFloat | None]
+    intensities: list[FiniteFloat | None]
+
+
+class ImuTelemetry(SensorTelemetry):
+    data_type: Literal["imu"]
+    stamp: SensorStamp
+    angular_velocity: Vector3
+    linear_acceleration: Vector3
+
+
+class LrmTelemetry(SensorTelemetry):
+    data_type: Literal["lrm"]
+    distance_mm: int
+
+
 class DeviceMessage(BaseModel):
     type: Literal["device"]
     data: DeviceTelemetry
+
+
+class DriveMessage(BaseModel):
+    type: Literal["drive"]
+    data: DriveTelemetry
+
+
+class LidarScanMessage(BaseModel):
+    type: Literal["lidar_scan"]
+    data: LidarScanTelemetry
+
+
+class ImuMessage(BaseModel):
+    type: Literal["imu"]
+    data: ImuTelemetry
+
+
+class LrmMessage(BaseModel):
+    type: Literal["lrm"]
+    data: LrmTelemetry
+
+
+type JetsonTelemetry = DeviceMessage | DriveMessage | LidarScanMessage | ImuMessage | LrmMessage
+jetson_telemetry = TypeAdapter(Annotated[JetsonTelemetry, Field(discriminator="type")])
 
 
 class MotorCommand(BaseModel):

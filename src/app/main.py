@@ -20,6 +20,7 @@ from app.robot.service import (
     RobotControlState,
     RobotModeState,
     RobotSignalState,
+    RobotTelemetryState,
 )
 from app.users.router import router as users_router
 from app.web.router import router as web_router
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
     app.state.robot_signal = RobotSignalState(
         timeout_seconds=ROBOT_SIGNAL_TIMEOUT_SECONDS
     )
+    app.state.robot_telemetry = RobotTelemetryState()
     app.state.robot_connection = RobotConnection()
     app.state.robot_control = RobotControlState(timeout_seconds=CONTROL_TIMEOUT_SECONDS)
     app.state.robot_mode = RobotModeState(

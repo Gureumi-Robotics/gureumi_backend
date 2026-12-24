@@ -4,10 +4,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import WebSocketDisconnect
+from fastapi.testclient import TestClient
 
+from app.main import app
 from app.robot.router import receive_robot_signal
-from app.robot.schemas import ModeCommand, RobotMode
-from app.robot.service import RobotConnection, RobotModeState, RobotSignalState
+from app.robot.schemas import ModeCommand, RobotMode, jetson_telemetry
+from app.robot.service import RobotConnection, RobotModeState, RobotSignalState, RobotTelemetryState
 
 
 DEVICE = {
@@ -23,17 +25,65 @@ DEVICE = {
         "camera_temperature_status": 3,
     },
 }
+DRIVE = {
+    "type": "drive",
+    "data": {
+        "mode": "auto",
+        "left_encoder_count": 42,
+        "right_encoder_count": 68,
+        "stm32_timestamp_ms": 12400,
+        "left_speed_m_s": -0.3,
+        "right_speed_m_s": 0.4,
+        "total_distance_m": 9.1,
+    },
+}
+LIDAR = {
+    "type": "lidar_scan",
+    "data": {
+        "device_id": "lidar_01",
+        "data_type": "scan",
+        "lidar_connected": True,
+        "lidar_status": 0,
+        "stamp": {"sec": 12, "nanosec": 100},
+        "angle_min": -3.14,
+        "angle_max": 3.14,
+        "angle_increment": 0.01,
+        "time_increment": 0.0001,
+        "scan_time": 0.1,
+        "range_min": 0.15,
+        "range_max": 12.0,
+        "ranges": [0.5, None, 1.0],
+        "intensities": [],
+    },
+}
+IMU = {
+    "type": "imu",
+    "data": {
+        "device_id": "depth_camera_01",
+        "data_type": "imu",
+        "stamp": {"sec": 12, "nanosec": 200},
+        "angular_velocity": {"x": 0.1, "y": 0.2, "z": 0.3},
+        "linear_acceleration": {"x": 0.0, "y": 0.0, "z": 9.81},
+    },
+}
+LRM = {
+    "type": "lrm",
+    "data": {"device_id": "depth_camera_01", "data_type": "lrm", "distance_mm": 0},
+}
 
 
-def run_messages(messages, mode, *, signal=None) -> RobotSignalState:
+def run_messages(messages, mode, *, signal=None, telemetry=None) -> RobotSignalState:
     if signal is None:
         signal = RobotSignalState(timeout_seconds=5.0)
+    if telemetry is None:
+        telemetry = RobotTelemetryState()
     websocket = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
                 robot_signal=signal,
                 robot_connection=RobotConnection(),
                 robot_mode=mode,
+                robot_telemetry=telemetry,
             )
         ),
         accept=AsyncMock(),
@@ -73,6 +123,7 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
             {"jetson_status": 1, "mode": "switching"},
             {"type": "unknown"},
             {"type": "device", "data": {"jetson_status": True, "mode": "auto"}},
+            {"type": "lidar_scan", "data": {"device_id": "lidar_01"}},
             ["not", "a", "dict"],
             {"jetson_status": 1, "mode": "manual"},
         ],
@@ -84,18 +135,38 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
     mode.fail.assert_not_called()
 
 
+def test_robot_websocket_receives_all_telemetry_and_updates_latest_values():
+    packets = (DEVICE, DRIVE, LIDAR, IMU, LRM)
+    new_drive = {**DRIVE, "data": {**DRIVE["data"], "total_distance_m": 10.5}}
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/robot?robot_id=101") as websocket:
+            for packet in packets:
+                websocket.send_json(packet)
+            websocket.send_json(new_drive)
+
+        telemetry = app.state.robot_telemetry
+        for packet in (DEVICE, new_drive, LIDAR, IMU, LRM):
+            actual = telemetry.latest(101, packet["type"], packet["data"].get("device_id"))
+            assert actual is not None
+            assert actual.message.model_dump(mode="json") == packet
+        assert app.state.robot_signal.current_status() == 1
+
+
 def test_only_online_device_updates_heartbeat_and_confirms_mode():
     now = 100.0
     signal = RobotSignalState(timeout_seconds=5.0, clock=lambda: now)
     mode = MagicMock()
     offline_device = {**DEVICE, "data": {**DEVICE["data"], "jetson_status": 0}}
+    telemetry = RobotTelemetryState()
 
-    run_messages([DEVICE], mode, signal=signal)
+    run_messages([DEVICE], mode, signal=signal, telemetry=telemetry)
     now = 104.999
-    run_messages([offline_device], mode, signal=signal)
+    run_messages([offline_device, DRIVE, LIDAR, IMU, LRM], mode, signal=signal, telemetry=telemetry)
 
     mode.confirm.assert_called_once_with(RobotMode.AUTO)
     assert signal.current_status() == 1
+    assert telemetry.latest(101, "device").message.data.jetson_status == 0
     now = 105.0
     assert signal.current_status() == 0
 
@@ -115,6 +186,33 @@ def test_device_confirms_an_in_progress_mode_switch():
     )
 
     assert seen_modes == [RobotMode.AUTO]
+
+
+def test_sensor_stamps_deduplicate_per_robot_and_device():
+    now = 100.0
+    telemetry = RobotTelemetryState(clock=lambda: now)
+
+    for packet in (LIDAR, IMU):
+        message = jetson_telemetry.validate_python(packet)
+        kind = message.type
+        device = message.data.device_id
+        telemetry.record(101, message)
+
+        original = telemetry.latest(101, kind, device)
+        now += 1
+        telemetry.record(101, message)
+        telemetry.record(102, message)
+        other_device = {**packet, "data": {**packet["data"], "device_id": "spare"}}
+        telemetry.record(101, jetson_telemetry.validate_python(other_device))
+        assert telemetry.latest(101, kind, device) == original
+        assert telemetry.latest(102, kind, device).received_at == now
+        assert telemetry.latest(101, kind, "spare").received_at == now
+
+        newer = {**packet, "data": {**packet["data"], "stamp": {"sec": 13, "nanosec": 0}}}
+        telemetry.record(101, jetson_telemetry.validate_python(newer))
+        latest = telemetry.latest(101, kind, device)
+        assert latest.received_at == now
+        assert latest.message.data.stamp.sec == 13
 
 
 def test_disconnect_resets_mode_to_manual():
