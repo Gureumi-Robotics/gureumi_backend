@@ -153,7 +153,29 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
     mode.fail.assert_not_called()
 
 
-def test_robot_websocket_receives_all_telemetry_and_updates_latest_values():
+def test_rejected_messages_log_fields_with_rate_limit(caplog, monkeypatch):
+    ticks = iter([100.0, 100.1, 105.0])
+    monkeypatch.setattr("app.robot.router.monotonic", lambda: next(ticks))
+    invalid_device = {"type": "device", "data": {"jetson_status": 1, "mode": "raw-payload"}}
+
+    run_messages(
+        [invalid_device, invalid_device, JSONDecodeError("invalid JSON", "{", 1), DEVICE],
+        MagicMock(),
+    )
+
+    warnings = [
+        record
+        for record in caplog.records
+        if record.name == "gureumi.robot" and record.levelname == "WARNING"
+    ]
+    assert [record.getMessage() for record in warnings] == [
+        "Jetson 메시지 거절 type='device' fields=device.data.mode",
+        "Jetson 메시지 거절 type=None fields=<json>",
+    ]
+    assert all(record.robot_id == 101 for record in warnings)
+
+
+def test_robot_websocket_receives_all_telemetry_and_updates_latest_values(caplog):
     packets = (DEVICE, DRIVE, LIDAR, IMU, LRM, ULTRASONIC)
     new_drive = {**DRIVE, "data": {**DRIVE["data"], "total_distance_m": 10.5}}
 
@@ -169,6 +191,13 @@ def test_robot_websocket_receives_all_telemetry_and_updates_latest_values():
             assert actual is not None
             assert actual.message.model_dump(mode="json") == packet
         assert app.state.robot_signal.current_status() == 1
+
+    first_received = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "gureumi.robot" and record.getMessage().startswith("Jetson 메시지 첫 수신")
+    ]
+    assert first_received == [f"Jetson 메시지 첫 수신 type={packet['type']}" for packet in packets]
 
 
 def test_ultrasonic_replaces_latest_complete_cycle():
