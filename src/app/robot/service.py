@@ -2,6 +2,7 @@ import asyncio
 import logging
 import math
 import time
+from dataclasses import dataclass
 from typing import Callable, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -9,15 +10,52 @@ from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
 from app.robot.schemas import (
+    ImuMessage,
     JetsonHeartbeat,
+    JetsonTelemetry,
+    LidarScanMessage,
     ModeCommand,
     MotorCommand,
     RobotMode,
+    SensorTelemetry,
     SpeedCommand,
 )
 
 
 logger = logging.getLogger("uvicorn.error")
+
+
+@dataclass(frozen=True)
+class ReceivedTelemetry:
+    message: JetsonTelemetry
+    received_at: float
+
+
+class RobotTelemetryState:
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self._clock = clock
+        self._latest: dict[tuple[int, str, str | None], ReceivedTelemetry] = {}
+
+    def record(self, robot_id: int, message: JetsonTelemetry) -> None:
+        data = message.data
+        device_id = data.device_id if isinstance(data, SensorTelemetry) else None
+        key = (robot_id, message.type, device_id)
+        previous = self._latest.get(key)
+        if previous is not None:
+            previous_message = previous.message
+            if (
+                isinstance(message, (LidarScanMessage, ImuMessage))
+                and isinstance(previous_message, (LidarScanMessage, ImuMessage))
+                and message.data.stamp == previous_message.data.stamp
+            ):
+                return
+
+        self._latest[key] = ReceivedTelemetry(message, self._clock())
+
+    def latest(
+        self, robot_id: int, message_type: str, device_id: str | None = None
+    ) -> ReceivedTelemetry | None:
+        return self._latest.get((robot_id, message_type, device_id))
 
 
 class RobotSignalState:
