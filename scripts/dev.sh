@@ -17,13 +17,13 @@ case "${1:-}" in
   *) usage >&2; exit 2 ;;
 esac
 
-# 5432를 다른 컨테이너가 쓰고 있을 수 있어 호스트 포트는 비어 있는 번호로 자동 할당
+# 기본 호스트 포트는 5432이고, 사용 중이면 DB_PORT로 변경한다.
 compose() {
   docker compose -f docker-compose.yml -f - "$@" <<'YAML'
 services:
   db:
     ports: !override
-      - "127.0.0.1::5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
 YAML
 }
 
