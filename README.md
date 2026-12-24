@@ -39,7 +39,8 @@ make dev
 ```
 
 - 서버: http://localhost:8000 · API 문서: http://localhost:8000/docs
-- DB는 빈 포트로 자동 실행, 최초 실행 시 `sql/schema.sql` 적용
+- DB 기본 주소는 `127.0.0.1:5432`이고, 최초 실행 시 `sql/schema.sql`이 적용됩니다.
+- 기본 DB 포트가 사용 중이면 `DB_PORT=15432 make dev`처럼 다른 포트를 지정합니다.
 - DB 종료: `docker compose down` / 데이터 초기화: `docker compose down -v` (데이터 삭제)
 
 ## 계정 생성
@@ -53,6 +54,7 @@ make dev
 
 - 역할: `admin`(관리자), `operator`(운영자), `viewer`(조회자), 기본값 `admin`
 - 실행 후 비밀번호 입력 (화면에 표시되지 않음)
+- 다른 DB 포트로 서버를 실행했다면 계정 생성에도 같은 포트를 지정합니다. 예를 들어 `DB_PORT=15432 ./scripts/dev.sh create-user local_admin "로컬 관리자"`로 실행합니다.
 
 ## 비밀번호 초기화 (비상용)
 
