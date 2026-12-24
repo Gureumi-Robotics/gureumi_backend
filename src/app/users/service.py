@@ -90,7 +90,7 @@ async def update_user(
             await conn.execute(
                 """
                 DELETE FROM robot_permissions
-                WHERE user_id = %s AND permission = 'control'
+                WHERE user_id = %s AND permission IN ('control', 'settings')
                 """,
                 (user_id,),
             )
@@ -165,7 +165,9 @@ async def list_robot_permissions(
                users.role = 'admin'
                    OR COALESCE(bool_or(permissions.permission = 'view'), false) AS view,
                users.role = 'admin'
-                   OR COALESCE(bool_or(permissions.permission = 'control'), false) AS control
+                   OR COALESCE(bool_or(permissions.permission = 'control'), false) AS control,
+               users.role = 'admin'
+                   OR COALESCE(bool_or(permissions.permission = 'settings'), false) AS settings
         FROM users
         CROSS JOIN robot_settings
         LEFT JOIN robot_permissions AS permissions
@@ -199,6 +201,7 @@ async def replace_robot_permissions(
         for name, granted in (
             ("view", permission.view),
             ("control", permission.control),
+            ("settings", permission.settings),
         )
         if granted
     ]

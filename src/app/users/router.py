@@ -159,7 +159,8 @@ async def get_robot_permissions(
     responses={
         404: {"description": "없는 사용자"},
         422: {
-            "description": "없는 호기, 중복 호기, 조회 없는 조작, 조회자에게 조작 권한"
+            "description": "없는 호기, 중복 호기, 조회 없는 조작·설정 수정, "
+            "조회자에게 조작·설정 수정 권한"
         },
     },
 )
@@ -183,6 +184,11 @@ async def update_robot_permissions(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "조회자에게는 조작 권한을 줄 수 없습니다.",
+        )
+    if role == "viewer" and any(permission.settings for permission in body):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "조회자에게는 설정 수정 권한을 줄 수 없습니다.",
         )
 
     await service.replace_robot_permissions(conn, user_id, body)
