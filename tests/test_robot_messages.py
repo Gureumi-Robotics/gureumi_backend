@@ -1,4 +1,5 @@
 import asyncio
+from json import JSONDecodeError
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -9,8 +10,24 @@ from app.robot.schemas import ModeCommand, RobotMode
 from app.robot.service import RobotConnection, RobotModeState, RobotSignalState
 
 
-def run_messages(messages, mode) -> RobotSignalState:
-    signal = RobotSignalState(timeout_seconds=5.0)
+DEVICE = {
+    "type": "device",
+    "data": {
+        "jetson_status": 1,
+        "stm32_status": 1,
+        "mode": "auto",
+        "lidar_connected": True,
+        "lidar_status": 0,
+        "lidar_error_code": -1,
+        "camera_connected": True,
+        "camera_temperature_status": 3,
+    },
+}
+
+
+def run_messages(messages, mode, *, signal=None) -> RobotSignalState:
+    if signal is None:
+        signal = RobotSignalState(timeout_seconds=5.0)
     websocket = SimpleNamespace(
         app=SimpleNamespace(
             state=SimpleNamespace(
@@ -52,8 +69,10 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
 
     signal = run_messages(
         [
+            JSONDecodeError("invalid JSON", "{", 1),
             {"jetson_status": 1, "mode": "switching"},
             {"type": "unknown"},
+            {"type": "device", "data": {"jetson_status": True, "mode": "auto"}},
             ["not", "a", "dict"],
             {"jetson_status": 1, "mode": "manual"},
         ],
@@ -63,6 +82,39 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
     assert signal.current_status() == 1
     mode.confirm.assert_called_once_with(RobotMode.MANUAL)
     mode.fail.assert_not_called()
+
+
+def test_only_online_device_updates_heartbeat_and_confirms_mode():
+    now = 100.0
+    signal = RobotSignalState(timeout_seconds=5.0, clock=lambda: now)
+    mode = MagicMock()
+    offline_device = {**DEVICE, "data": {**DEVICE["data"], "jetson_status": 0}}
+
+    run_messages([DEVICE], mode, signal=signal)
+    now = 104.999
+    run_messages([offline_device], mode, signal=signal)
+
+    mode.confirm.assert_called_once_with(RobotMode.AUTO)
+    assert signal.current_status() == 1
+    now = 105.0
+    assert signal.current_status() == 0
+
+
+def test_device_confirms_an_in_progress_mode_switch():
+    mode = RobotModeState(switch_timeout_seconds=5.0)
+    assert mode.start_switch(RobotMode.AUTO)
+    seen_modes = []
+
+    def record_mode_before_reset():
+        seen_modes.append(mode.current())
+        mode.reset()
+
+    run_messages(
+        [DEVICE],
+        mode=SimpleNamespace(confirm=mode.confirm, reset=record_mode_before_reset),
+    )
+
+    assert seen_modes == [RobotMode.AUTO]
 
 
 def test_disconnect_resets_mode_to_manual():
