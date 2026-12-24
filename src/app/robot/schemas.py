@@ -96,6 +96,20 @@ class LrmTelemetry(SensorTelemetry):
     distance_mm: int
 
 
+class UltrasonicTelemetry(SensorTelemetry):
+    data_type: Literal["distance"]
+    cycle_sequence: int
+    # 측정 시간 초과(0)와 범위 밖 거리도 cm 원본값으로 받는다.
+    RM: FiniteFloat
+    LM: FiniteFloat
+    BM: FiniteFloat
+    FM: FiniteFloat
+    FR: FiniteFloat
+    FL: FiniteFloat
+    BR: FiniteFloat
+    BL: FiniteFloat
+
+
 class DeviceMessage(BaseModel):
     type: Literal["device"]
     data: DeviceTelemetry
@@ -121,7 +135,14 @@ class LrmMessage(BaseModel):
     data: LrmTelemetry
 
 
-type JetsonTelemetry = DeviceMessage | DriveMessage | LidarScanMessage | ImuMessage | LrmMessage
+class UltrasonicMessage(BaseModel):
+    type: Literal["ultrasonic"]
+    data: UltrasonicTelemetry
+
+
+type JetsonTelemetry = (
+    DeviceMessage | DriveMessage | LidarScanMessage | ImuMessage | LrmMessage | UltrasonicMessage
+)
 jetson_telemetry = TypeAdapter(Annotated[JetsonTelemetry, Field(discriminator="type")])
 
 

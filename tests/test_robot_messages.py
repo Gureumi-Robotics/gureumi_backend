@@ -72,6 +72,22 @@ LRM = {
     "type": "lrm",
     "data": {"device_id": "depth_camera_01", "data_type": "lrm", "distance_mm": 0},
 }
+ULTRASONIC = {
+    "type": "ultrasonic",
+    "data": {
+        "device_id": "ultrasonic_01",
+        "data_type": "distance",
+        "cycle_sequence": 12,
+        "RM": 86.14,
+        "LM": 83.07,
+        "BM": 20.69,
+        "FM": 0,
+        "FR": 492.59,
+        "FL": 47.98,
+        "BR": 43.57,
+        "BL": 20.81,
+    },
+}
 
 
 def run_messages(messages, mode, *, signal=None, telemetry=None) -> RobotSignalState:
@@ -138,7 +154,7 @@ def test_broken_messages_are_ignored_and_connection_stays_open():
 
 
 def test_robot_websocket_receives_all_telemetry_and_updates_latest_values():
-    packets = (DEVICE, DRIVE, LIDAR, IMU, LRM)
+    packets = (DEVICE, DRIVE, LIDAR, IMU, LRM, ULTRASONIC)
     new_drive = {**DRIVE, "data": {**DRIVE["data"], "total_distance_m": 10.5}}
 
     with TestClient(app) as client:
@@ -148,11 +164,37 @@ def test_robot_websocket_receives_all_telemetry_and_updates_latest_values():
             websocket.send_json(new_drive)
 
         telemetry = app.state.robot_telemetry
-        for packet in (DEVICE, new_drive, LIDAR, IMU, LRM):
+        for packet in (DEVICE, new_drive, LIDAR, IMU, LRM, ULTRASONIC):
             actual = telemetry.latest(101, packet["type"], packet["data"].get("device_id"))
             assert actual is not None
             assert actual.message.model_dump(mode="json") == packet
         assert app.state.robot_signal.current_status() == 1
+
+
+def test_ultrasonic_replaces_latest_complete_cycle():
+    telemetry = RobotTelemetryState()
+    mode = MagicMock()
+    next_cycle = {
+        **ULTRASONIC,
+        "data": {**ULTRASONIC["data"], "cycle_sequence": 13, "RM": 90.0},
+    }
+    incomplete_data = next_cycle["data"].copy()
+    del incomplete_data["BL"]
+    incomplete_cycle = {**next_cycle, "data": incomplete_data}
+
+    signal = run_messages([ULTRASONIC, incomplete_cycle], mode, telemetry=telemetry)
+
+    latest = telemetry.latest(101, "ultrasonic", "ultrasonic_01")
+    assert latest is not None
+    assert latest.message.model_dump(mode="json") == ULTRASONIC
+    assert signal.current_status() == 0
+    mode.confirm.assert_not_called()
+
+    run_messages([next_cycle], mode, telemetry=telemetry)
+
+    latest = telemetry.latest(101, "ultrasonic", "ultrasonic_01")
+    assert latest is not None
+    assert latest.message.model_dump(mode="json") == next_cycle
 
 
 def test_only_online_device_updates_heartbeat_and_confirms_mode():
