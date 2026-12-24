@@ -3,12 +3,14 @@ from json import JSONDecodeError
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.main import app
 from app.robot.router import receive_robot_signal
-from app.robot.schemas import ModeCommand, RobotMode, jetson_telemetry
+from app.robot.schemas import MAX_LIDAR_SCAN_POINTS, ModeCommand, RobotMode, jetson_telemetry
 from app.robot.service import RobotConnection, RobotModeState, RobotSignalState, RobotTelemetryState
 
 
@@ -213,6 +215,51 @@ def test_sensor_stamps_deduplicate_per_robot_and_device():
         latest = telemetry.latest(101, kind, device)
         assert latest.received_at == now
         assert latest.message.data.stamp.sec == 13
+
+
+def test_repeated_lidar_stamp_updates_health_and_connection_only():
+    now = 100.0
+    telemetry = RobotTelemetryState(clock=lambda: now)
+    mode = MagicMock()
+    scan_repeated_after_disconnect = {
+        **LIDAR,
+        "data": {
+            **LIDAR["data"],
+            "lidar_connected": False,
+            "lidar_status": 2,
+            "ranges": [9.0],
+            "intensities": [42.0],
+        },
+    }
+
+    run_messages([LIDAR], mode, telemetry=telemetry)
+    now = 101.0
+    run_messages([scan_repeated_after_disconnect], mode, telemetry=telemetry)
+
+    scan = telemetry.latest(101, "lidar_scan", "lidar_01")
+    assert scan is not None
+    assert scan.received_at == 100.0
+    assert scan.message.model_dump(mode="json") == {
+        **LIDAR,
+        "data": {**LIDAR["data"], "lidar_connected": False, "lidar_status": 2},
+    }
+
+
+@pytest.mark.parametrize("field", ["ranges", "intensities"])
+def test_lidar_scan_limits_each_sample_array(field):
+    samples = [1.0] * MAX_LIDAR_SCAN_POINTS
+    at_limit = {**LIDAR, "data": {**LIDAR["data"], field: samples}}
+    parser_result = jetson_telemetry.validate_python(at_limit)
+    assert len(getattr(parser_result.data, field)) == MAX_LIDAR_SCAN_POINTS
+
+    above_limit = {**LIDAR, "data": {**LIDAR["data"], field: [*samples, 1.0]}}
+    with pytest.raises(ValidationError) as error:
+        jetson_telemetry.validate_python(above_limit)
+
+    details = error.value.errors(include_input=False)
+    assert [(item["loc"], item["type"]) for item in details] == [
+        (("lidar_scan", "data", field), "too_long"),
+    ]
 
 
 def test_disconnect_resets_mode_to_manual():

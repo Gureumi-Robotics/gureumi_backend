@@ -49,6 +49,17 @@ class RobotTelemetryState:
                 and isinstance(previous_message, (LidarScanMessage, ImuMessage))
                 and message.data.stamp == previous_message.data.stamp
             ):
+                # 같은 스캔은 측정값과 수신 시각을 유지하고 현재 장치 상태만 갱신한다.
+                if isinstance(message, LidarScanMessage) and isinstance(previous_message, LidarScanMessage):
+                    scan = previous_message.data.model_copy(
+                        update={
+                            "lidar_connected": message.data.lidar_connected,
+                            "lidar_status": message.data.lidar_status,
+                        }
+                    )
+                    self._latest[key] = ReceivedTelemetry(
+                        LidarScanMessage(type="lidar_scan", data=scan), previous.received_at
+                    )
                 return
 
         self._latest[key] = ReceivedTelemetry(message, self._clock())
