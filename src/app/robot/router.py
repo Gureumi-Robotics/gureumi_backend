@@ -3,9 +3,8 @@ from json import JSONDecodeError
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from app.robot.schemas import JetsonHeartbeat
+from app.robot.schemas import DeviceMessage, JetsonHeartbeat
 from app.robot.service import RobotConnection, RobotModeState, RobotSignalState
-
 from app.robot_logging_config import robot_logger
 
 router = APIRouter()
@@ -26,13 +25,15 @@ async def receive_robot_signal(websocket: WebSocket, robot_id: int) -> None:
         robot_logger.info("Jetson 연결됨", extra={"robot_id": robot_id})
         while True:
             try:
-                data = await websocket.receive_json()
-            except (JSONDecodeError, KeyError):
-                continue
-
-            try:
-                signal = JetsonHeartbeat.model_validate(data)
-            except ValidationError:
+                payload = await websocket.receive_json()
+                if isinstance(payload, dict) and "type" in payload:
+                    message = DeviceMessage.model_validate(payload)
+                    if message.data.jetson_status == 0:
+                        continue
+                    signal = JetsonHeartbeat(jetson_status=1, mode=message.data.mode)
+                else:
+                    signal = JetsonHeartbeat.model_validate(payload)
+            except (JSONDecodeError, KeyError, ValidationError):
                 continue
 
             state.record(signal)

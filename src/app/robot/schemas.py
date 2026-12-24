@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MotorAction(StrEnum):
@@ -22,6 +22,26 @@ class RobotMode(StrEnum):
 class JetsonHeartbeat(BaseModel):
     jetson_status: int = Field(strict=True, ge=1, le=1)
     mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+
+
+class TelemetryPayload(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+
+class DeviceTelemetry(TelemetryPayload):
+    jetson_status: int = Field(ge=0, le=1)
+    mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+    stm32_status: int | None = Field(default=None, ge=0, le=1)
+    lidar_connected: bool | None = None
+    lidar_status: int | None = None
+    lidar_error_code: int | None = None
+    camera_connected: bool | None = None
+    camera_temperature_status: int | None = None
+
+
+class DeviceMessage(BaseModel):
+    type: Literal["device"]
+    data: DeviceTelemetry
 
 
 class MotorCommand(BaseModel):
