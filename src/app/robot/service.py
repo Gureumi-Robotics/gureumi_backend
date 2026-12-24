@@ -15,7 +15,6 @@ from app.robot.schemas import (
     RobotMode,
     SpeedCommand,
 )
-from app.robot_logging_config import robot_logger
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -222,12 +221,11 @@ class RobotControlState:
 async def find_robot_settings(conn: AsyncConnection[DictRow], robot_id: int) -> DictRow | None:
     cursor = await conn.execute(
         """
-        SELECT wheel_radius_cm, left_encoder_per_revolution, right_encoder_per_revolution
+        SELECT robot_id, wheel_radius_cm,
+               left_encoder_per_revolution, right_encoder_per_revolution
         FROM robot_settings
         WHERE robot_id = %s
         """,
         (robot_id,),
     )
-    settings = await cursor.fetchone()
-    robot_logger.info("로봇 설정 조회 결과 %s", settings, extra={"robot_id": robot_id})
-    return settings
+    return await cursor.fetchone()
