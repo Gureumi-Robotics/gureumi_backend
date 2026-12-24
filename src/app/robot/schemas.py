@@ -4,6 +4,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, TypeAdapter
 
 
+# C1 드라이버가 한 번에 읽는 원본 스캔 버퍼의 점 개수.
+MAX_LIDAR_SCAN_POINTS = 8_192
+
+
 class MotorAction(StrEnum):
     FORWARD = "forward"
     FORWARD_LEFT = "forward_left"
@@ -76,8 +80,8 @@ class LidarScanTelemetry(SensorTelemetry):
     scan_time: FiniteFloat
     range_min: FiniteFloat
     range_max: FiniteFloat
-    ranges: list[FiniteFloat | None]
-    intensities: list[FiniteFloat | None]
+    ranges: list[FiniteFloat | None] = Field(max_length=MAX_LIDAR_SCAN_POINTS)
+    intensities: list[FiniteFloat | None] = Field(max_length=MAX_LIDAR_SCAN_POINTS)
 
 
 class ImuTelemetry(SensorTelemetry):
