@@ -8,8 +8,8 @@ import pytest
 from PIL import Image
 
 from app.maps.display import rotated_display
-from app.maps.generation import SvgGenerationSettings, generate_svg
 from app.maps.schemas import MapSource
+from map_tools.generation import SvgGenerationSettings, generate_svg
 
 NS = {"s": "http://www.w3.org/2000/svg"}
 
@@ -67,7 +67,7 @@ def test_generation_keeps_walls_doorway_and_unknown_region_and_removes_speck(neg
         png_bytes(pixels),
         source(negate),
         "a" * 64,
-        rotated_display(40, 40),
+        0.0,
         SvgGenerationSettings(),
     )
     root = ET.fromstring(svg)
@@ -87,12 +87,13 @@ def test_generation_keeps_walls_doorway_and_unknown_region_and_removes_speck(neg
 def test_rectilinear_walls_are_aligned_after_display_matrix_is_applied_once():
     display = rotated_display(40, 40, 17)
     svg = generate_svg(
-        png_bytes(room_image()), source(), "a" * 64, display, SvgGenerationSettings()
+        png_bytes(room_image()), source(), "a" * 64, 17.0, SvgGenerationSettings()
     )
     root = ET.fromstring(svg)
     assert root.get("width") == "40"
     assert root.get("height") == "40"
     assert root.get("data-style") == "rectilinear"
+    assert root.get("data-rotation-deg") == "17.0"
     assert not any("transform" in element.attrib for element in root.iter())
     a, b, c, d, _, _ = display.matrix
     linear = np.asarray([[a, c], [b, d]])
@@ -112,7 +113,7 @@ def test_retained_compact_obstacle_has_visible_outline():
         png_bytes(pixels),
         source(),
         "a" * 64,
-        rotated_display(40, 40),
+        0.0,
         SvgGenerationSettings(),
     )
     root = ET.fromstring(svg)
@@ -137,7 +138,7 @@ def test_no_free_area_is_not_fabricated_as_svg():
             png_bytes(pixels),
             source(),
             "a" * 64,
-            rotated_display(40, 40),
+            0.0,
             SvgGenerationSettings(),
         )
 
@@ -153,7 +154,7 @@ def test_slanted_outline_is_straightened_and_three_internal_walls_remain():
         png_bytes(pixels),
         source(),
         "a" * 64,
-        rotated_display(80, 80),
+        0.0,
         SvgGenerationSettings(),
     )
     root = ET.fromstring(svg)
@@ -185,7 +186,7 @@ def test_slanted_outline_is_straightened_and_three_internal_walls_remain():
 def test_isolated_one_pixel_floor_strip_does_not_block_main_floor():
     pixels = np.full((60, 60), 205, dtype=np.uint8)
     pixels[:40, :40] = room_image()
-    args = (source(), "a" * 64, rotated_display(60, 60), SvgGenerationSettings())
+    args = (source(), "a" * 64, 0.0, SvgGenerationSettings())
     baseline = generate_svg(png_bytes(pixels), *args)
     pixels[10:30, 50] = 255
     assert generate_svg(png_bytes(pixels), *args) == baseline

@@ -47,6 +47,7 @@ class MapWarning(BaseModel):
     code: Literal[
         "SVG_MISSING",
         "SVG_SOURCE_MISMATCH",
+        "SVG_ROTATION_MISMATCH",
         "SVG_INVALID",
         "SVG_READ_FAILED",
         "DISPLAY_ROTATION_SOURCE_MISMATCH",
