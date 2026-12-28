@@ -14,7 +14,6 @@ from map_tools.rectilinear import (
     orthogonal_path,
     outline_segments,
     attach_to_outline,
-    source_grid_transform,
 )
 
 
@@ -271,9 +270,14 @@ def generate_svg(
             if high[axis] - low[axis] < 1:
                 low[axis], high[axis] = center[axis] - 0.5, center[axis] + 0.5
         obstacles.append(np.array([low, [high[0], low[1]], high, [low[0], high[1]]]))
-    shapes = source_grid_transform(
-        polygons + strokes + obstacles, linear, width, height
-    )
+    # 회전 작업 좌표를 원본 격자로 되돌린다. 도형 좌표 대신 표시 범위를 넓힌다.
+    shapes = [points @ linear for points in polygons + strokes + obstacles]
+    vertices = np.concatenate(shapes)
+    low, high = vertices.min(axis=0), vertices.max(axis=0)
+    left = min(0, math.floor(low[0] - 0.5))
+    top = min(0, math.floor(low[1] - 0.5))
+    right = max(width, math.ceil(high[0] + 0.5))
+    bottom = max(height, math.ceil(high[1] + 0.5))
     floor = shapes[: len(polygons)]
     line_shapes = shapes[len(polygons) : len(polygons) + len(strokes)]
     obstacle_shapes = shapes[len(polygons) + len(strokes) :]
@@ -282,7 +286,8 @@ def generate_svg(
         {
             "width": str(width),
             "height": str(height),
-            "viewBox": f"0 0 {width} {height}",
+            "viewBox": f"{left} {top} {right - left} {bottom - top}",
+            "preserveAspectRatio": "none",
             "data-source-version": source_version,
             "data-base-rotation-deg": str(base_rotation_deg),
             "data-rotation-deg": str(rotation_deg),
@@ -293,7 +298,7 @@ def generate_svg(
     ET.SubElement(root, f"{{{SVG_NAMESPACE}}}title").text = "수평 정리 지도"
     ET.SubElement(
         root, f"{{{SVG_NAMESPACE}}}desc"
-    ).text = "외곽과 주요 내부 벽을 수평·수직으로 재배치한 표시용 도면. 원본 노드 좌표와의 대응은 별도 구현이 필요하다."
+    ).text = "외곽과 주요 내부 벽을 수평·수직으로 정리한 도면. 노드와 경로는 원본 픽셀 좌표계에 맞춰 표시한다."
     ET.SubElement(
         root,
         f"{{{SVG_NAMESPACE}}}path",

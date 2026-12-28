@@ -4,6 +4,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    FiniteFloat,
     model_validator,
 )
 
@@ -72,3 +73,10 @@ class MapMetadata(BaseModel):
     svg_version: str | None = None
     display: MapDisplay
     warnings: list[MapWarning] = Field(default_factory=list)
+
+
+class MapPoint(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    x: FiniteFloat
+    y: FiniteFloat

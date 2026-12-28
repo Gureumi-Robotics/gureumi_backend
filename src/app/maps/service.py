@@ -2,8 +2,10 @@ import hashlib
 import io
 import re
 from dataclasses import dataclass
+from math import cos, sin
 from pathlib import Path
 from threading import Lock
+from typing import Callable
 
 import yaml
 from PIL import Image
@@ -15,6 +17,7 @@ from app.maps.schemas import (
     MapDisplay,
     MapMetadata,
     MapOrigin,
+    MapPoint,
     MapSource,
 )
 
@@ -52,6 +55,20 @@ class MapSnapshot:
             free_thresh=self.source.free_thresh,
             display=display,
         )
+
+    def pixel_transform(self) -> Callable[[MapPoint], MapPoint]:
+        origin_x, origin_y, yaw = self.source.origin
+        c, s = cos(yaw), sin(yaw)
+        resolution = self.source.resolution
+
+        def to_pixel(point: MapPoint) -> MapPoint:
+            dx, dy = point.x - origin_x, point.y - origin_y
+            return MapPoint(
+                x=(c * dx + s * dy) / resolution,
+                y=self.height - (-s * dx + c * dy) / resolution,
+            )
+
+        return to_pixel
 
 
 class MapStore:

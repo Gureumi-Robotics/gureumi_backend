@@ -66,12 +66,24 @@ def validate_svg(
         raise SvgValidationError("원본 버전 누락 또는 형식 오류")
     if declared_version != source_version:
         raise SvgSourceMismatchError("원본 버전 불일치")
+    view_box = numbers(root.get("viewBox", ""))
     if (
-        numbers(root.get("viewBox", "")) != [0, 0, width, height]
+        len(view_box) != 4
         or numbers(root.get("width", "")) != [width]
         or numbers(root.get("height", "")) != [height]
     ):
         raise SvgValidationError("SVG 좌표 범위 불일치")
+    if view_box != [0, 0, width, height]:
+        x, y, box_width, box_height = view_box
+        if (
+            root.get("data-coordinate-space") != "schematic-source-grid"
+            or root.get("preserveAspectRatio") != "none"
+            or x > 0
+            or y > 0
+            or x + box_width < width
+            or y + box_height < height
+        ):
+            raise SvgValidationError("SVG 좌표 범위 불일치")
     declared_rotation = root.get("data-rotation-deg")
     if declared_rotation is None:
         if root.get("data-style") == "rectilinear":
