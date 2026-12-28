@@ -50,7 +50,6 @@ class MapWarning(BaseModel):
         "SVG_ROTATION_MISMATCH",
         "SVG_INVALID",
         "SVG_READ_FAILED",
-        "DISPLAY_ROTATION_SOURCE_MISMATCH",
         "DISPLAY_ROTATION_INVALID",
     ]
     # 사용자에게 안내할 경고 문구다.

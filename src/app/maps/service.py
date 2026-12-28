@@ -138,10 +138,9 @@ class MapStore:
             snapshot.height,
             snapshot.version,
             display.rotation_deg,
+            base_rotation_deg=display.base_rotation_deg,
         )
 
     def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:
         directory = self._map_directory(map_id)
-        return load_display(
-            directory, snapshot.width, snapshot.height, snapshot.version
-        )
+        return load_display(directory, snapshot.width, snapshot.height)

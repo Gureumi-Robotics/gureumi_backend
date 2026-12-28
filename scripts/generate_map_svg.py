@@ -28,6 +28,7 @@ def main() -> None:
             snapshot.version,
             display.rotation_deg,
             SvgGenerationSettings(),
+            base_rotation_deg=display.base_rotation_deg,
         )
     except MapNotFoundError:
         parser.error(f"지도를 찾을 수 없습니다: {args.map_id}")

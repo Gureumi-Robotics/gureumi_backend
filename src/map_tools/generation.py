@@ -160,6 +160,8 @@ def generate_svg(
     source_version: str,
     rotation_deg: float,
     settings: SvgGenerationSettings,
+    *,
+    base_rotation_deg: float = 0.0,
 ) -> bytes:
     if source.mode == "raw":
         raise ValueError("raw 지도는 자동 SVG 생성을 지원하지 않습니다.")
@@ -182,7 +184,7 @@ def generate_svg(
     free = _remove_small_components(free, minimum)
     if not free.any():
         raise ValueError("표시할 유효한 지도 영역이 없습니다.")
-    display = rotated_display(width, height, rotation_deg)
+    display = rotated_display(width, height, rotation_deg, base_rotation_deg=base_rotation_deg)
     a, b, c, d, _, _ = display.matrix
     linear = np.array([[a, c], [b, d]], dtype=np.float32)
     tolerance = settings.simplify_tolerance_m / source.resolution
@@ -282,6 +284,7 @@ def generate_svg(
             "height": str(height),
             "viewBox": f"0 0 {width} {height}",
             "data-source-version": source_version,
+            "data-base-rotation-deg": str(base_rotation_deg),
             "data-rotation-deg": str(rotation_deg),
             "data-coordinate-space": "schematic-source-grid",
             "data-style": "rectilinear",
@@ -329,5 +332,10 @@ def generate_svg(
         },
     )
     return validate_svg(
-        ET.tostring(root, encoding="utf-8"), width, height, source_version, rotation_deg
+        ET.tostring(root, encoding="utf-8"),
+        width,
+        height,
+        source_version,
+        rotation_deg,
+        base_rotation_deg=base_rotation_deg,
     )

@@ -29,8 +29,8 @@ class DrawingResult:
 
 
 # 지도 캐시 재사용 여부 판단
-# 원본 버전, 원본 가로와 세로, 회전각, SVG 파일 식별 번호, 두 변경 시각, 파일 용량
-DrawingFingerprint = tuple[str, int, int, float, int, int, int, int]
+# 원본 버전, 원본 가로와 세로, 회전각 두 종류, SVG 파일 식별 번호, 두 변경 시각, 파일 용량
+DrawingFingerprint = tuple[str, int, int, float, float, int, int, int, int]
 
 
 class DrawingStore:
@@ -47,6 +47,8 @@ class DrawingStore:
         height: int,
         source_version: str,
         rotation_deg: float = 0.0,
+        *,
+        base_rotation_deg: float = 0.0,
     ) -> DrawingResult:
         with self._guard:
             lock = self._locks.setdefault(map_id, Lock())
@@ -76,6 +78,7 @@ class DrawingStore:
                     width,
                     height,
                     rotation_deg,
+                    base_rotation_deg,
                     stat.st_ino,
                     stat.st_mtime_ns,
                     stat.st_ctime_ns,
@@ -86,7 +89,14 @@ class DrawingStore:
                     return cached[1]
                 with path.open("rb") as file:
                     content = file.read()
-                svg = validate_svg(content, width, height, source_version, rotation_deg)
+                svg = validate_svg(
+                    content,
+                    width,
+                    height,
+                    source_version,
+                    rotation_deg,
+                    base_rotation_deg=base_rotation_deg,
+                )
                 result = DrawingResult(
                     drawing=MapDrawing(svg, hashlib.sha256(svg).hexdigest())
                 )

@@ -6,22 +6,20 @@ import pytest
 import yaml
 
 from app.maps.display import MapDisplaySettings, rotated_display
-from app.maps.service import MapStore
 
 
 def save_settings(map_files, **values):
-    version = MapStore(map_files[0]).load("room").version
     path = map_files[0] / "room/display.yaml"
-    path.write_text(yaml.safe_dump({"source_version": version} | values))
+    path.write_text(yaml.safe_dump(values))
     return path
 
 
 def test_zero_rotation_and_quarter_turns_do_not_add_pixels():
     for angle, size, matrix in [
-        (0, (95, 80), (0, 1, -1, 0, 95, 0)),
-        (90, (80, 95), (-1, 0, 0, -1, 80, 95)),
-        (-90, (80, 95), (1, 0, 0, 1, 0, 0)),
-        (180, (95, 80), (0, -1, 1, 0, 0, 80)),
+        (0, (80, 95), (1, 0, 0, 1, 0, 0)),
+        (90, (95, 80), (0, 1, -1, 0, 95, 0)),
+        (-90, (95, 80), (0, -1, 1, 0, 0, 80)),
+        (180, (80, 95), (-1, 0, 0, -1, 80, 95)),
     ]:
         result = rotated_display(80, 95, angle)
         assert (result.width, result.height) == size
@@ -58,21 +56,10 @@ def test_settings_change_updates_display_without_changing_original(client, map_f
     assert client.get("/maps/room").json()["display"] == before["display"]
 
 
-@pytest.mark.parametrize(
-    "case,code",
-    [
-        ("mismatch", "DISPLAY_ROTATION_SOURCE_MISMATCH"),
-        ("invalid", "DISPLAY_ROTATION_INVALID"),
-        ("outside", "DISPLAY_ROTATION_INVALID"),
-    ],
-)
-def test_unusable_settings_keep_default_display_and_png(client, map_files, case, code):
+@pytest.mark.parametrize("case", ["invalid", "outside"])
+def test_unusable_settings_keep_default_display_and_png(client, map_files, case):
     path = save_settings(map_files, rotation_deg=17)
-    if case == "mismatch":
-        path.write_text(
-            yaml.safe_dump({"source_version": "0" * 64, "rotation_deg": 17})
-        )
-    elif case == "invalid":
+    if case == "invalid":
         path.write_text("rotation_deg: .nan")
     else:
         target = path.parent.parent / "outside.yaml"
@@ -80,11 +67,13 @@ def test_unusable_settings_keep_default_display_and_png(client, map_files, case,
         path.symlink_to(target)
     metadata = client.get("/maps/room").json()
     assert metadata["display"] == {
-        "width": 2,
-        "height": 3,
-        "matrix": [0, 1, -1, 0, 2, 0],
+        "width": 3,
+        "height": 2,
+        "matrix": [1, 0, 0, 1, 0, 0],
     }
-    assert code in [warning["code"] for warning in metadata["warnings"]]
+    assert "DISPLAY_ROTATION_INVALID" in [
+        warning["code"] for warning in metadata["warnings"]
+    ]
     assert client.get(metadata["image_url"]).status_code == 200
 
 
@@ -92,13 +81,13 @@ def test_unusable_settings_keep_default_display_and_png(client, map_files, case,
 def test_boolean_rotation_is_rejected(client, map_files, value):
     save_settings(map_files, rotation_deg=value)
     metadata = client.get("/maps/room").json()
-    assert metadata["display"]["matrix"] == [0, 1, -1, 0, 2, 0]
+    assert metadata["display"]["matrix"] == [1, 0, 0, 1, 0, 0]
     assert "DISPLAY_ROTATION_INVALID" in [item["code"] for item in metadata["warnings"]]
 
 
 def test_rotation_settings_accept_integer_and_float_angles():
     for value in (0, 17, 1.5):
-        settings = MapDisplaySettings(source_version="a" * 64, rotation_deg=value)
+        settings = MapDisplaySettings(rotation_deg=value)
         assert settings.rotation_deg == value
 
 

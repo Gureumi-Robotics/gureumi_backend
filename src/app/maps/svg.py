@@ -50,6 +50,8 @@ def validate_svg(
     height: int,
     source_version: str,
     rotation_deg: float = 0.0,
+    *,
+    base_rotation_deg: float = 0.0,
 ) -> bytes:
     try:
         root = fromstring(
@@ -81,6 +83,14 @@ def validate_svg(
             raise SvgValidationError("SVG 생성 회전각 형식 오류")
         if float(declared_rotation) != rotation_deg:
             raise SvgRotationMismatchError("SVG 생성 회전각과 표시 설정 불일치")
+    declared_base = root.get("data-base-rotation-deg")
+    if declared_base is None and root.get("data-style") == "rectilinear":
+        declared_base = "90"
+    if declared_base is not None:
+        if not NUMBER.fullmatch(declared_base) or not math.isfinite(float(declared_base)):
+            raise SvgValidationError("SVG 기본 회전각 형식 오류")
+        if float(declared_base) != base_rotation_deg:
+            raise SvgRotationMismatchError("SVG 기본 회전각과 표시 설정 불일치")
     for element in root.iter():
         if (
             not element.tag.startswith(f"{{{SVG_NAMESPACE}}}")
