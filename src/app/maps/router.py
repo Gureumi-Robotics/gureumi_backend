@@ -1,5 +1,5 @@
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
@@ -17,7 +17,12 @@ from app.maps import service
 from app.maps.dependencies import get_map_store
 from app.maps.display import DisplayResult
 from app.maps.drawing import DrawingResult
-from app.maps.schemas import MAP_ID_PATTERN, MapMetadata
+from app.maps.schemas import (
+    MAP_ID_PATTERN,
+    MapMetadata,
+    MapMetadataWithNodes,
+    MapWarning,
+)
 
 # 지도 메타데이터, PNG 및 SVG 조회 API
 router = APIRouter(
@@ -67,7 +72,7 @@ def load_drawing(
     return store.load_drawing(map_id, snapshot, display_result)
 
 
-@router.get("/{map_id}", response_model=MapMetadata)
+@router.get("/{map_id}", response_model=MapMetadataWithNodes | MapMetadata)
 def get_map(
     map_id: MapId,
     request: Request,
@@ -75,6 +80,8 @@ def get_map(
     snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
     drawing_result: Annotated[DrawingResult, Depends(load_drawing)],
     display_result: Annotated[DisplayResult, Depends(load_display)],
+    store: Annotated[service.MapStore, Depends(get_map_store)],
+    include: Annotated[Literal["nodes"] | None, Query()] = None,
 ):
     response.headers["Cache-Control"] = "no-store"
     image_url = request.url_for("get_map_image", map_id=map_id).include_query_params(
@@ -94,7 +101,20 @@ def get_map(
         metadata.warnings = [drawing_result.warning]
     if display_result.warning is not None:
         metadata.warnings.append(display_result.warning)
-    return metadata
+    if include is None:
+        return metadata
+
+    try:
+        nodes = store.load_nodes(map_id, snapshot)
+    except (OSError, ValueError):
+        logger.exception("map.nodes_load_failed map_id=%s", map_id)
+        nodes = []
+        metadata.warnings.append(
+            MapWarning(
+                code="MAP_NODES_LOAD_FAILED", message="지도 노드를 불러오지 못했습니다."
+            )
+        )
+    return MapMetadataWithNodes(**metadata.model_dump(), nodes=nodes)
 
 
 @router.get("/{map_id}/image.png", responses={409: {"description": "지도 버전 변경"}})

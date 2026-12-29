@@ -16,6 +16,8 @@ from app.maps.schemas import (
     MAP_ID_PATTERN,
     MapDisplay,
     MapMetadata,
+    MapNode,
+    MapNodeSource,
     MapOrigin,
     MapPoint,
     MapSource,
@@ -157,6 +159,23 @@ class MapStore:
             display.rotation_deg,
             base_rotation_deg=display.base_rotation_deg,
         )
+
+    def load_nodes(self, map_id: str, snapshot: MapSnapshot) -> list[MapNode]:
+        directory = self._map_directory(map_id)
+        path = (directory / "nodes.json").resolve()
+        if not path.is_relative_to(directory):
+            raise ValueError("지도 폴더 외부 오버레이 경로")
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            return []
+        source = MapNodeSource.model_validate_json(raw)
+        if source.map_id != map_id:
+            raise ValueError("노드 파일의 지도 ID 불일치")
+        to_pixel = snapshot.pixel_transform()
+        return [
+            node.model_copy(update=to_pixel(node).model_dump()) for node in source.nodes
+        ]
 
     def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:
         directory = self._map_directory(map_id)
