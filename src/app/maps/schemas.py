@@ -4,6 +4,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    FiniteFloat,
     model_validator,
 )
 
@@ -41,7 +42,7 @@ class MapDisplay(BaseModel):
     matrix: tuple[float, float, float, float, float, float]
 
 
-# SVG를 사용할 수 없을 때 반환할 경고의 데이터 형태와 타입을 정의한다.
+# 지도 또는 지도 부가 데이터를 표시할 때 반환하는 경고다.
 class MapWarning(BaseModel):
     # FE가 경고 종류를 구분하는 코드다. Literal에 나열한 값만 허용한다.
     code: Literal[
@@ -50,8 +51,8 @@ class MapWarning(BaseModel):
         "SVG_ROTATION_MISMATCH",
         "SVG_INVALID",
         "SVG_READ_FAILED",
-        "DISPLAY_ROTATION_SOURCE_MISMATCH",
         "DISPLAY_ROTATION_INVALID",
+        "MAP_NODES_LOAD_FAILED",
     ]
     # 사용자에게 안내할 경고 문구다.
     message: str
@@ -73,3 +74,48 @@ class MapMetadata(BaseModel):
     svg_version: str | None = None
     display: MapDisplay
     warnings: list[MapWarning] = Field(default_factory=list)
+
+
+class MapPoint(BaseModel):
+    model_config = ConfigDict(strict=True)
+
+    x: FiniteFloat
+    y: FiniteFloat
+
+
+class MapNode(MapPoint):
+    id: int
+    name: str = Field(min_length=1)
+
+
+class MapMetadataWithNodes(MapMetadata):
+    nodes: list[MapNode]
+
+
+class MapNodeSource(BaseModel):
+    map_id: str = Field(pattern=MAP_ID_PATTERN)
+    frame_id: Literal["map"]
+    nodes: list[MapNode]
+
+    @model_validator(mode="after")
+    def validate_node_ids(self):
+        if len({node.id for node in self.nodes}) != len(self.nodes):
+            raise ValueError("노드 ID 중복")
+        return self
+
+
+class MapRoute(BaseModel):
+    points: list[MapPoint] = Field(min_length=2)
+
+
+class MapRoutes(BaseModel):
+    type: Literal["planned_routes"] = "planned_routes"
+    map_id: str
+    map_version: str
+    routes: list[MapRoute]
+
+
+class MapRouteSource(BaseModel):
+    map_id: str = Field(pattern=MAP_ID_PATTERN)
+    frame_id: Literal["map"]
+    routes: list[MapRoute]

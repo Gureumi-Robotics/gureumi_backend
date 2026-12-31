@@ -1,6 +1,7 @@
 import io
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -8,7 +9,8 @@ import pytest
 from PIL import Image
 
 from app.maps.display import rotated_display
-from app.maps.schemas import MapSource
+from app.maps.schemas import MapPoint, MapSource
+from app.maps.service import MapStore
 from map_tools.generation import SvgGenerationSettings, generate_svg
 
 NS = {"s": "http://www.w3.org/2000/svg"}
@@ -106,6 +108,29 @@ def test_rectilinear_walls_are_aligned_after_display_matrix_is_applied_once():
         assert (points >= 0).all() and (points <= 40).all()
         differences = np.diff(points @ linear.T, axis=0)
         assert all(abs(dx) < 1e-4 or abs(dy) < 1e-4 for dx, dy in differences)
+
+
+def test_room_svg_extends_its_viewbox_without_moving_route_coordinates():
+    store = MapStore(Path(__file__).resolve().parents[2] / "maps")
+    snapshot = store.load("room")
+    drawing = store.load_drawing("room", snapshot).drawing
+    assert drawing is not None
+    root = ET.fromstring(drawing.svg)
+    left, top, width, height = map(float, root.attrib["viewBox"].split())
+    floor = root.find("s:path[@data-role='floor']", NS)
+    assert floor is not None
+    outline = np.array(
+        [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", floor.attrib["d"])],
+        dtype=np.float32,
+    ).reshape(-1, 2)
+    assert left < min(outline[:, 0]) < 0
+    assert top < min(outline[:, 1])
+    assert left + width > max(outline[:, 0])
+    assert top + height > max(outline[:, 1])
+
+    # room 지도의 가지 경로가 시작하는 지점
+    point = snapshot.pixel_transform()(MapPoint(x=-0.049, y=-0.939))
+    assert cv2.pointPolygonTest(outline, (point.x, point.y), True) > 0
 
 
 def test_retained_compact_obstacle_has_visible_outline():

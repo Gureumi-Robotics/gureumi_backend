@@ -1,9 +1,12 @@
+import asyncio
 import hashlib
 import io
 import re
 from dataclasses import dataclass
+from math import cos, sin
 from pathlib import Path
 from threading import Lock
+from typing import Callable
 
 import yaml
 from PIL import Image
@@ -14,7 +17,13 @@ from app.maps.schemas import (
     MAP_ID_PATTERN,
     MapDisplay,
     MapMetadata,
+    MapNode,
+    MapNodeSource,
     MapOrigin,
+    MapPoint,
+    MapRoute,
+    MapRoutes,
+    MapRouteSource,
     MapSource,
 )
 
@@ -53,6 +62,20 @@ class MapSnapshot:
             display=display,
         )
 
+    def pixel_transform(self) -> Callable[[MapPoint], MapPoint]:
+        origin_x, origin_y, yaw = self.source.origin
+        c, s = cos(yaw), sin(yaw)
+        resolution = self.source.resolution
+
+        def to_pixel(point: MapPoint) -> MapPoint:
+            dx, dy = point.x - origin_x, point.y - origin_y
+            return MapPoint(
+                x=(c * dx + s * dy) / resolution,
+                y=self.height - (-s * dx + c * dy) / resolution,
+            )
+
+        return to_pixel
+
 
 class MapStore:
     def __init__(self, directory: Path):
@@ -61,6 +84,8 @@ class MapStore:
         self._map_locks: dict[str, Lock] = {}
         self._locks_guard = Lock()
         self._drawings = DrawingStore()
+        self._routes: MapRoutes | None = None
+        self.routes_changed = asyncio.Event()
 
     def _map_directory(self, map_id: str) -> Path:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
@@ -138,10 +163,51 @@ class MapStore:
             snapshot.height,
             snapshot.version,
             display.rotation_deg,
+            base_rotation_deg=display.base_rotation_deg,
         )
+
+    def load_nodes(self, map_id: str, snapshot: MapSnapshot) -> list[MapNode]:
+        directory = self._map_directory(map_id)
+        path = (directory / "nodes.json").resolve()
+        if not path.is_relative_to(directory):
+            raise ValueError("지도 폴더 외부 오버레이 경로")
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            return []
+        source = MapNodeSource.model_validate_json(raw)
+        if source.map_id != map_id:
+            raise ValueError("노드 파일의 지도 ID 불일치")
+        to_pixel = snapshot.pixel_transform()
+        return [
+            node.model_copy(update=to_pixel(node).model_dump()) for node in source.nodes
+        ]
+
+    def record_routes(self, snapshot: MapSnapshot, source: MapRouteSource) -> None:
+        to_pixel = snapshot.pixel_transform()
+        self._set_routes(
+            MapRoutes(
+                map_id=source.map_id,
+                map_version=snapshot.version,
+                routes=[
+                    MapRoute(points=[to_pixel(point) for point in route.points])
+                    for route in source.routes
+                ],
+            )
+        )
+
+    def latest_routes(self, map_id: str) -> MapRoutes | None:
+        routes = self._routes
+        return routes if routes is not None and routes.map_id == map_id else None
+
+    def clear_routes(self) -> None:
+        self._set_routes(None)
+
+    def _set_routes(self, routes: MapRoutes | None) -> None:
+        self._routes = routes
+        self.routes_changed.set()
+        self.routes_changed = asyncio.Event()
 
     def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:
         directory = self._map_directory(map_id)
-        return load_display(
-            directory, snapshot.width, snapshot.height, snapshot.version
-        )
+        return load_display(directory, snapshot.width, snapshot.height)

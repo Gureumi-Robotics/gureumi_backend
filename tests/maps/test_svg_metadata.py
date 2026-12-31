@@ -28,9 +28,9 @@ def test_svg_response_and_display_contract(client, map_files):
     metadata = response.json()
     assert response.headers["cache-control"] == "no-store"
     assert metadata["display"] == {
-        "width": 2,
-        "height": 3,
-        "matrix": [0, 1, -1, 0, 2, 0],
+        "width": 3,
+        "height": 2,
+        "matrix": [1, 0, 0, 1, 0, 0],
     }
     assert metadata["warnings"] == []
     assert (
@@ -57,20 +57,19 @@ def test_missing_svg_preserves_metadata_and_png(client):
 
 
 def test_rotation_change_hides_cached_svg_until_it_is_regenerated(client, map_files):
-    attributes = {"data-style": "rectilinear", "data-rotation-deg": "-6.2"}
+    attributes = {
+        "data-style": "rectilinear",
+        "data-rotation-deg": "-6.2",
+        "data-base-rotation-deg": "0",
+    }
     svg_path = write_svg(map_files, **attributes)
     settings_path = svg_path.with_name("display.yaml")
-    version = MapStore(map_files[0]).load("room").version
-    settings_path.write_text(
-        yaml.safe_dump({"source_version": version, "rotation_deg": -6.2})
-    )
+    settings_path.write_text(yaml.safe_dump({"rotation_deg": -6.2}))
     before = client.get("/maps/room").json()
     assert before["svg_url"] is not None
     png = client.get(before["image_url"]).content
 
-    settings_path.write_text(
-        yaml.safe_dump({"source_version": version, "rotation_deg": 30})
-    )
+    settings_path.write_text(yaml.safe_dump({"rotation_deg": 30}))
     after = client.get("/maps/room").json()
     assert after["version"] == before["version"]
     assert after["display"] != before["display"]

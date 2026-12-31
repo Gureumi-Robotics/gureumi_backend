@@ -1,0 +1,17 @@
+{
+  "map_id": "room",
+  "frame_id": "map",
+  "nodes": [
+    {"id": 1, "name": "왼쪽 위", "type": "waypoint", "x": 0.727, "y": -2.499},
+    {"id": 2, "name": "상단 왼쪽", "type": "waypoint", "x": 0.759, "y": -1.606},
+    {"id": 3, "name": "상단 분기점", "type": "waypoint", "x": 0.737, "y": -0.912},
+    {"id": 4, "name": "상단 오른쪽", "type": "waypoint", "x": 0.75, "y": -0.345},
+    {"id": 5, "name": "오른쪽 위", "type": "waypoint", "x": 0.75, "y": 0.25},
+    {"id": 6, "name": "오른쪽 아래", "type": "waypoint", "x": 1.861, "y": 0.241},
+    {"id": 7, "name": "하단 오른쪽", "type": "waypoint", "x": 1.856, "y": -0.912},
+    {"id": 8, "name": "하단 분기점", "type": "waypoint", "x": 1.852, "y": -1.489},
+    {"id": 9, "name": "왼쪽 아래", "type": "waypoint", "x": 1.834, "y": -2.463},
+    {"id": 10, "name": "위쪽 끝", "type": "waypoint", "x": -0.049, "y": -0.939},
+    {"id": 11, "name": "아래쪽 끝", "type": "waypoint", "x": 2.597, "y": -1.435}
+  ]
+}

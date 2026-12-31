@@ -206,17 +206,3 @@ def attach_to_outline(line, polygons, at_start, at_end, distance):
                 candidates, key=lambda candidate: np.linalg.norm(candidate - point)
             )
     return result
-
-
-def source_grid_transform(shapes, linear, width, height):
-    source_points = np.concatenate(shapes) @ linear
-    low, high = source_points.min(axis=0), source_points.max(axis=0)
-    scale = min(
-        1.0,
-        (width - 1) / max(high[0] - low[0], 1e-6),
-        (height - 1) / max(high[1] - low[1], 1e-6),
-    )
-    shift = np.zeros(2)
-    if scale < 1 or (low < 0.5).any() or (high > np.array([width, height]) - 0.5).any():
-        shift = np.array([width / 2, height / 2]) - (low + high) * scale / 2
-    return [points @ linear * scale + shift for points in shapes]

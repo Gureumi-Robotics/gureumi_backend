@@ -28,7 +28,7 @@ def test_metadata_matches_source_and_png(client):
         "free_thresh": 0.25,
         "svg_url": None,
         "svg_version": None,
-        "display": {"width": 2, "height": 3, "matrix": [0, 1, -1, 0, 2, 0]},
+        "display": {"width": 3, "height": 2, "matrix": [1, 0, 0, 1, 0, 0]},
         "warnings": [
             {
                 "code": "SVG_MISSING",
