@@ -1,5 +1,7 @@
+import asyncio
 import logging
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import (
     APIRouter,
@@ -9,10 +11,14 @@ from fastapi import (
     Query,
     Request,
     Response,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
     status,
 )
 
 from app.auth.dependencies import get_current_user
+from app.config import settings
 from app.maps import service
 from app.maps.dependencies import get_map_store
 from app.maps.display import DisplayResult
@@ -21,6 +27,7 @@ from app.maps.schemas import (
     MAP_ID_PATTERN,
     MapMetadata,
     MapMetadataWithNodes,
+    MapRoutes,
     MapWarning,
 )
 
@@ -115,6 +122,42 @@ def get_map(
             )
         )
     return MapMetadataWithNodes(**metadata.model_dump(), nodes=nodes)
+
+
+@router.websocket("/{map_id}/routes")
+async def stream_map_routes(
+    websocket: WebSocket,
+    map_id: MapId,
+    snapshot: Annotated[service.MapSnapshot, Depends(load_map)],
+    store: Annotated[service.MapStore, Depends(get_map_store)],
+) -> None:
+    origin = websocket.headers.get("origin")
+    if (
+        origin
+        and origin not in settings.CORS_ORIGINS
+        and urlsplit(origin).netloc != websocket.url.netloc
+    ):
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
+    await websocket.accept()
+
+    async def send_routes() -> None:
+        empty = MapRoutes(map_id=map_id, map_version=snapshot.version, routes=[])
+        previous = None
+        while True:
+            changed = store.routes_changed
+            current = store.latest_routes(map_id) or empty
+            if current is not previous:
+                await websocket.send_json(current.model_dump(mode="json"))
+                previous = current
+            await changed.wait()
+
+    try:
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(send_routes())
+            while True:
+                await websocket.receive_text()
+    except* (WebSocketDisconnect, OSError):
+        pass
 
 
 @router.get("/{map_id}/image.png", responses={409: {"description": "지도 버전 변경"}})

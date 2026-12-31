@@ -102,3 +102,20 @@ class MapNodeSource(BaseModel):
         if len({node.id for node in self.nodes}) != len(self.nodes):
             raise ValueError("노드 ID 중복")
         return self
+
+
+class MapRoute(BaseModel):
+    points: list[MapPoint] = Field(min_length=2)
+
+
+class MapRoutes(BaseModel):
+    type: Literal["planned_routes"] = "planned_routes"
+    map_id: str
+    map_version: str
+    routes: list[MapRoute]
+
+
+class MapRouteSource(BaseModel):
+    map_id: str = Field(pattern=MAP_ID_PATTERN)
+    frame_id: Literal["map"]
+    routes: list[MapRoute]

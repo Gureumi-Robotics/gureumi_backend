@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import io
 import re
@@ -20,6 +21,9 @@ from app.maps.schemas import (
     MapNodeSource,
     MapOrigin,
     MapPoint,
+    MapRoute,
+    MapRoutes,
+    MapRouteSource,
     MapSource,
 )
 
@@ -80,6 +84,8 @@ class MapStore:
         self._map_locks: dict[str, Lock] = {}
         self._locks_guard = Lock()
         self._drawings = DrawingStore()
+        self._routes: MapRoutes | None = None
+        self.routes_changed = asyncio.Event()
 
     def _map_directory(self, map_id: str) -> Path:
         if not re.fullmatch(MAP_ID_PATTERN, map_id):
@@ -176,6 +182,31 @@ class MapStore:
         return [
             node.model_copy(update=to_pixel(node).model_dump()) for node in source.nodes
         ]
+
+    def record_routes(self, snapshot: MapSnapshot, source: MapRouteSource) -> None:
+        to_pixel = snapshot.pixel_transform()
+        self._set_routes(
+            MapRoutes(
+                map_id=source.map_id,
+                map_version=snapshot.version,
+                routes=[
+                    MapRoute(points=[to_pixel(point) for point in route.points])
+                    for route in source.routes
+                ],
+            )
+        )
+
+    def latest_routes(self, map_id: str) -> MapRoutes | None:
+        routes = self._routes
+        return routes if routes is not None and routes.map_id == map_id else None
+
+    def clear_routes(self) -> None:
+        self._set_routes(None)
+
+    def _set_routes(self, routes: MapRoutes | None) -> None:
+        self._routes = routes
+        self.routes_changed.set()
+        self.routes_changed = asyncio.Event()
 
     def load_display(self, map_id: str, snapshot: MapSnapshot) -> DisplayResult:
         directory = self._map_directory(map_id)

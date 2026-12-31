@@ -186,9 +186,10 @@ class RobotUnavailableError(Exception):
 
 
 class RobotConnection:
-    def __init__(self) -> None:
+    def __init__(self, on_disconnect: Callable[[], None] | None = None) -> None:
         self._socket: WebSocket | None = None
         self._send_lock = asyncio.Lock()
+        self._on_disconnect = on_disconnect
 
     def register(self, websocket: WebSocket) -> bool:
         if self._socket is not None:
@@ -197,9 +198,14 @@ class RobotConnection:
         self._socket = websocket
         return True
 
+    def is_current(self, websocket: WebSocket) -> bool:
+        return self._socket is websocket
+
     def unregister(self, websocket: WebSocket) -> None:
-        if self._socket is websocket:
+        if self.is_current(websocket):
             self._socket = None
+            if self._on_disconnect is not None:
+                self._on_disconnect()
 
     async def send_command(
         self, command: MotorCommand | ModeCommand | SpeedCommand

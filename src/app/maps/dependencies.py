@@ -1,7 +1,7 @@
-from fastapi import Request
+from starlette.requests import HTTPConnection
 
 from app.maps.service import MapStore
 
 
-def get_map_store(request: Request) -> MapStore:
-    return request.app.state.map_store
+def get_map_store(connection: HTTPConnection) -> MapStore:
+    return connection.app.state.map_store

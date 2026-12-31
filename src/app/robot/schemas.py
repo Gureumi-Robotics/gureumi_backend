@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, TypeAdapter
 
 
 # C1 드라이버가 한 번에 읽는 원본 스캔 버퍼의 점 개수.
+from app.maps.schemas import MapRouteSource
+
 MAX_LIDAR_SCAN_POINTS = 8_192
 
 
@@ -26,6 +28,11 @@ class RobotMode(StrEnum):
 class JetsonHeartbeat(BaseModel):
     jetson_status: int = Field(strict=True, ge=1, le=1)
     mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+
+
+class PlannedRoutesMessage(BaseModel):
+    type: Literal["planned_routes"]
+    data: MapRouteSource
 
 
 class TelemetryPayload(BaseModel):
