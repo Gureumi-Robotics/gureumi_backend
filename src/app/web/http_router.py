@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
@@ -6,6 +6,8 @@ from app.auth.dependencies import get_current_user
 from app.auth.schemas import UserResponse
 from app.database import get_db
 from app.robot import service as robot_service
+from app.robot.schemas import DeviceMessage
+from app.robot.service import RobotTelemetryState
 from app.users.service import has_robot_permission
 from app.web.schemas import RobotSettings
 
@@ -27,6 +29,7 @@ router = APIRouter(
 )
 async def get_robot_settings(
     robot_id: int,
+    request: Request,
     user: UserResponse = Depends(get_current_user),
     conn: AsyncConnection[DictRow] = Depends(get_db),
 ):
@@ -37,4 +40,17 @@ async def get_robot_settings(
     settings = await robot_service.find_robot_settings(conn, robot_id)
     if settings is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "호기를 찾을 수 없습니다.")
-    return settings
+
+    can_edit = await has_robot_permission(conn, user.model_dump(), robot_id, "settings")
+    return _with_status(request, settings, can_edit)
+
+
+def _with_status(request: Request, settings: DictRow, can_edit: bool) -> dict:
+    telemetry: RobotTelemetryState = request.app.state.robot_telemetry
+    received = telemetry.latest(settings["robot_id"], "device")
+    applied = (
+        received.message.data.settings_version
+        if received is not None and isinstance(received.message, DeviceMessage)
+        else None
+    )
+    return {**settings, "applied_settings_version": applied, "can_edit": can_edit}

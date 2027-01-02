@@ -268,14 +268,13 @@ class RobotControlState:
         logger.info("robot.control_released user=%s", user_id)
 
 
+# 서버에서만 쓰고 Jetson에는 보내지 않는 설정
+SERVER_ONLY_SETTINGS = frozenset({"battery_low_voltage_v", "camera_warning_temperature_c"})
+
+
 async def find_robot_settings(conn: AsyncConnection[DictRow], robot_id: int) -> DictRow | None:
     cursor = await conn.execute(
-        """
-        SELECT robot_id, wheel_radius_cm,
-               left_encoder_per_revolution, right_encoder_per_revolution
-        FROM robot_settings
-        WHERE robot_id = %s
-        """,
+        "SELECT * FROM robot_settings WHERE robot_id = %s",
         (robot_id,),
     )
     return await cursor.fetchone()

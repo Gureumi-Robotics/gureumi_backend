@@ -2,14 +2,22 @@ import logging
 
 import pytest
 
+from app.main import app
+from app.robot.schemas import DeviceMessage
+from app.robot.service import SERVER_ONLY_SETTINGS, RobotTelemetryState
+from app.web.schemas import RobotSettings
 from helpers import login, new_client, run_sql
 
 ROBOT_ID = 101
-WHEEL_FIELDS = {
-    "wheel_radius_cm",
-    "left_encoder_per_revolution",
-    "right_encoder_per_revolution",
-}
+WEB_FIELDS = set(RobotSettings.model_fields)
+# Jetson 응답 = 웹 응답에서 호기 번호, 서버 전용 설정, 웹 전용 정보를 뺀 것
+JETSON_FIELDS = WEB_FIELDS - {"robot_id", "applied_settings_version", "can_edit"} - SERVER_ONLY_SETTINGS
+
+
+@pytest.fixture(autouse=True)
+def telemetry():
+    app.state.robot_telemetry = RobotTelemetryState()
+    return app.state.robot_telemetry
 
 
 @pytest.mark.anyio
@@ -18,7 +26,10 @@ async def test_jetson_reads_settings_without_login():
         response = await client.get(f"/robots/{ROBOT_ID}/settings")
 
     assert response.status_code == 200
-    assert set(response.json()) == WHEEL_FIELDS
+    settings = response.json()
+    assert set(settings) == JETSON_FIELDS
+    assert settings["max_speed_m_s"] == 0.2
+    assert settings["settings_version"] == 1
 
 
 @pytest.mark.anyio
@@ -44,14 +55,18 @@ def set_role(username: str, role: str) -> None:
     run_sql("UPDATE users SET role = %s WHERE username = %s", (role, username))
 
 
-def grant_view(username: str) -> None:
+def grant(username: str, permission: str) -> None:
     run_sql(
         """
         INSERT INTO robot_permissions (user_id, robot_id, permission)
-        SELECT id, %s, 'view' FROM users WHERE username = %s
+        SELECT id, %s, %s FROM users WHERE username = %s
         """,
-        (ROBOT_ID, username),
+        (ROBOT_ID, permission, username),
     )
+
+
+def grant_view(username: str) -> None:
+    grant(username, "view")
 
 
 @pytest.mark.anyio
@@ -84,8 +99,31 @@ async def test_web_settings_with_view_permission(username):
 
     assert response.status_code == 200
     settings = response.json()
-    assert set(settings) == {"robot_id", *WHEEL_FIELDS}
+    assert set(settings) == WEB_FIELDS
     assert settings["robot_id"] == ROBOT_ID
+    assert settings["battery_low_voltage_v"] == 11.0
+    assert settings["applied_settings_version"] is None
+    assert settings["can_edit"] is False
+
+
+@pytest.mark.anyio
+async def test_web_settings_show_applied_version_and_edit_permission(username, telemetry):
+    set_role(username, "operator")
+    grant_view(username)
+    grant(username, "settings")
+    telemetry.record(
+        ROBOT_ID,
+        DeviceMessage.model_validate(
+            {"type": "device", "data": {"jetson_status": 1, "mode": "manual", "settings_version": 1}}
+        ),
+    )
+
+    async with new_client() as client:
+        await login(client, username)
+        settings = (await client.get(f"/robot-settings/{ROBOT_ID}")).json()
+
+    assert settings["applied_settings_version"] == 1
+    assert settings["can_edit"] is True
 
 
 @pytest.mark.anyio
