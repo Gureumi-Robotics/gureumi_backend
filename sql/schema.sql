@@ -27,14 +27,32 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 호기별 세팅 데이터(반지름, 엔코더 카운터)
+-- 호기별 세팅 데이터. 기본값은 노션 설정 항목 표의 기본값(안)
+-- settings_version: 저장할 때마다 1씩 올라감. Jetson이 보고한 값과 비교해 적용 여부를 판단
 CREATE TABLE IF NOT EXISTS robot_settings
 (
     robot_id                     INTEGER PRIMARY KEY,
     wheel_radius_cm              DOUBLE PRECISION NOT NULL CHECK ( wheel_radius_cm > 0 ),
     left_encoder_per_revolution  DOUBLE PRECISION NOT NULL CHECK (left_encoder_per_revolution > 0),
-    right_encoder_per_revolution DOUBLE PRECISION NOT NULL CHECK (right_encoder_per_revolution > 0)
-
+    right_encoder_per_revolution DOUBLE PRECISION NOT NULL CHECK (right_encoder_per_revolution > 0),
+    max_speed_m_s                DOUBLE PRECISION NOT NULL DEFAULT 0.2 CHECK (max_speed_m_s > 0),
+    gyro_y_offset_rad_s          DOUBLE PRECISION NOT NULL DEFAULT 0.008462,
+    lidar_near_distance_cm       DOUBLE PRECISION NOT NULL DEFAULT 50.0 CHECK (lidar_near_distance_cm > 0),
+    lrm_near_distance_mm         DOUBLE PRECISION NOT NULL DEFAULT 200.0 CHECK (lrm_near_distance_mm > 0),
+    ultrasonic_fm_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_fm_near_cm > 0),
+    ultrasonic_fl_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_fl_near_cm > 0),
+    ultrasonic_fr_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_fr_near_cm > 0),
+    ultrasonic_lm_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_lm_near_cm > 0),
+    ultrasonic_rm_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_rm_near_cm > 0),
+    ultrasonic_bm_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_bm_near_cm > 0),
+    ultrasonic_bl_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_bl_near_cm > 0),
+    ultrasonic_br_near_cm        DOUBLE PRECISION NOT NULL DEFAULT 30.0 CHECK (ultrasonic_br_near_cm > 0),
+    battery_low_voltage_v        DOUBLE PRECISION NOT NULL DEFAULT 11.0 CHECK (battery_low_voltage_v > 0),
+    auto_return_battery_percent  DOUBLE PRECISION NOT NULL DEFAULT 20.0 CHECK (auto_return_battery_percent BETWEEN 0 AND 100),
+    camera_warning_temperature_c DOUBLE PRECISION NOT NULL DEFAULT 60.0 CHECK (camera_warning_temperature_c > 0),
+    video_before_seconds         INTEGER NOT NULL DEFAULT 30 CHECK (video_before_seconds >= 0),
+    video_after_seconds          INTEGER NOT NULL DEFAULT 30 CHECK (video_after_seconds >= 0),
+    settings_version             INTEGER NOT NULL DEFAULT 1 CHECK (settings_version >= 1)
 );
 
 -- 101호기 초기값
