@@ -9,7 +9,7 @@ from app.robot import service as robot_service
 from app.robot.schemas import DeviceMessage
 from app.robot.service import RobotTelemetryState
 from app.users.service import has_robot_permission
-from app.web.schemas import RobotSettings
+from app.web.schemas import RobotSettings, RobotSettingsUpdate
 
 # 웹 호기 설정 화면용. Jetson용 /robots/{robot_id}/settings와 분리
 router = APIRouter(
@@ -43,6 +43,34 @@ async def get_robot_settings(
 
     can_edit = await has_robot_permission(conn, user.model_dump(), robot_id, "settings")
     return _with_status(request, settings, can_edit)
+
+
+@router.patch(
+    "/{robot_id}",
+    response_model=RobotSettings,
+    responses={
+        403: {"description": "호기 설정 수정 권한 없음"},
+        404: {"description": "없는 호기"},
+        422: {"description": "없는 항목이거나 타입·범위를 벗어난 값"},
+    },
+)
+async def update_robot_settings(
+    robot_id: int,
+    body: RobotSettingsUpdate,
+    request: Request,
+    user: UserResponse = Depends(get_current_user),
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+):
+    if not await has_robot_permission(conn, user.model_dump(), robot_id, "settings"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "호기 설정 수정 권한이 없습니다.")
+
+    # null로 보낸 항목은 바꾸지 않음 (사용자 수정 API와 같은 규칙)
+    values = body.model_dump(exclude_none=True)
+    settings = await robot_service.update_robot_settings(conn, robot_id, values)
+    if settings is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "호기를 찾을 수 없습니다.")
+
+    return _with_status(request, settings, can_edit=True)
 
 
 def _with_status(request: Request, settings: DictRow, can_edit: bool) -> dict:

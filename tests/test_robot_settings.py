@@ -161,3 +161,88 @@ async def test_web_settings_are_not_logged_for_the_robot(username, caplog):
             await client.get(f"/robot-settings/{ROBOT_ID}")
 
     assert not [r for r in caplog.records if r.name == "gureumi.robot"]
+
+
+@pytest.fixture
+def restore_settings():
+    yield
+    run_sql(
+        """
+        UPDATE robot_settings
+        SET max_speed_m_s = DEFAULT, battery_low_voltage_v = DEFAULT, settings_version = DEFAULT
+        WHERE robot_id = %s
+        """,
+        (ROBOT_ID,),
+    )
+
+
+def saved_settings() -> tuple:
+    return run_sql(
+        "SELECT max_speed_m_s, settings_version FROM robot_settings WHERE robot_id = %s",
+        (ROBOT_ID,),
+    )
+
+
+@pytest.mark.anyio
+async def test_update_settings_with_settings_permission(username, restore_settings):
+    set_role(username, "operator")
+    grant(username, "settings")
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.patch(f"/robot-settings/{ROBOT_ID}", json={"max_speed_m_s": 0.3})
+
+    assert response.status_code == 200
+    settings = response.json()
+    assert settings["max_speed_m_s"] == 0.3
+    assert settings["settings_version"] == 2
+    assert settings["can_edit"] is True
+    assert saved_settings() == (0.3, 2)
+
+
+@pytest.mark.anyio
+async def test_update_settings_requires_settings_permission(username, restore_settings):
+    set_role(username, "operator")
+    grant_view(username)
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.patch(f"/robot-settings/{ROBOT_ID}", json={"max_speed_m_s": 0.3})
+
+    assert response.status_code == 403
+    assert saved_settings() == (0.2, 1)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"max_speed_m_s": None},
+        {"max_speed_m_s": 0},
+        {"auto_return_battery_percent": 101},
+        {"video_before_seconds": -1},
+        {"settings_version": 5},
+        {"unknown": 1},
+    ],
+)
+async def test_update_settings_rejects_invalid_values(username, restore_settings, body):
+    set_role(username, "admin")
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.patch(f"/robot-settings/{ROBOT_ID}", json=body)
+
+    assert response.status_code == 422
+    assert saved_settings() == (0.2, 1)
+
+
+@pytest.mark.anyio
+async def test_update_settings_for_unknown_robot(username):
+    set_role(username, "admin")
+
+    async with new_client() as client:
+        await login(client, username)
+        response = await client.patch("/robot-settings/0", json={"max_speed_m_s": 0.3})
+
+    assert response.status_code == 404

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Callable, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, sql
 from psycopg.rows import DictRow
 
 from app.auth.service import hash_token
@@ -290,3 +290,20 @@ async def find_robot_by_key(conn: AsyncConnection[DictRow], authorization: str |
     )
     row = await cursor.fetchone()
     return row["robot_id"] if row else None
+
+
+async def update_robot_settings(
+    conn: AsyncConnection[DictRow], robot_id: int, values: dict[str, float]
+) -> DictRow | None:
+    # 칸 이름은 검증된 요청 모델의 필드명만 들어옴. Identifier로 한 번 더 감쌈
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = {}").format(sql.Identifier(key), sql.Placeholder(key)) for key in values
+    )
+    cursor = await conn.execute(
+        sql.SQL(
+            "UPDATE robot_settings SET {}, settings_version = settings_version + 1 "
+            "WHERE robot_id = {} RETURNING *"
+        ).format(assignments, sql.Placeholder("robot_id")),
+        {**values, "robot_id": robot_id},
+    )
+    return await cursor.fetchone()
