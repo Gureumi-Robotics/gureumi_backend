@@ -16,6 +16,8 @@ class Settings(BaseSettings):
 
     DATABASE_URL: SecretStr
     COOKIE_SECURE: bool = True
+    # Jetson이 키를 보내도록 바뀐 뒤에 켬
+    ROBOT_AUTH_REQUIRED: bool = False
     CORS_ORIGINS: list[str] = []
     # TODO: 로봇 수신 기능 연결 후 지도 경로 설정 수정 또는 제거
     MAP_DIRECTORY: Path = Path(__file__).resolve().parents[2] / "maps"

@@ -1,15 +1,21 @@
 from json import JSONDecodeError
 from time import monotonic
+from typing import Annotated
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Header, WebSocket, WebSocketDisconnect, status
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow
 from pydantic import ValidationError
 
+from app.config import settings
+from app.database import get_db
 from app.robot.schemas import DeviceMessage, JetsonHeartbeat, jetson_telemetry
 from app.robot.service import (
     RobotConnection,
     RobotModeState,
     RobotSignalState,
     RobotTelemetryState,
+    find_robot_by_key,
 )
 from app.robot_logging_config import robot_logger
 
@@ -38,12 +44,21 @@ def _log_rejected_message(robot_id: int, payload: object, error: Exception) -> N
 
 
 @router.websocket("/ws/robot")
-async def receive_robot_signal(websocket: WebSocket, robot_id: int) -> None:
+async def receive_robot_signal(
+    websocket: WebSocket,
+    robot_id: int,
+    conn: AsyncConnection[DictRow] = Depends(get_db),
+    authorization: Annotated[str | None, Header()] = None,
+) -> None:
     state: RobotSignalState = websocket.app.state.robot_signal
     telemetry: RobotTelemetryState = websocket.app.state.robot_telemetry
     connection: RobotConnection = websocket.app.state.robot_connection
     mode: RobotModeState = websocket.app.state.robot_mode
     await websocket.accept()
+
+    if settings.ROBOT_AUTH_REQUIRED and await find_robot_by_key(conn, authorization) != robot_id:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
 
     if not connection.register(websocket):
         await websocket.close()

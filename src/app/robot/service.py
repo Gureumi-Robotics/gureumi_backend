@@ -9,6 +9,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
+from app.auth.service import hash_token
 from app.robot.schemas import (
     ImuMessage,
     JetsonHeartbeat,
@@ -278,3 +279,15 @@ async def find_robot_settings(conn: AsyncConnection[DictRow], robot_id: int) -> 
         (robot_id,),
     )
     return await cursor.fetchone()
+
+
+async def find_robot_by_key(conn: AsyncConnection[DictRow], authorization: str | None) -> int | None:
+    scheme, _, key = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not key:
+        return None
+
+    cursor = await conn.execute(
+        "SELECT robot_id FROM robot_keys WHERE key_hash = %s", (hash_token(key),)
+    )
+    row = await cursor.fetchone()
+    return row["robot_id"] if row else None
