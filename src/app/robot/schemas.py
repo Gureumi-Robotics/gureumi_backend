@@ -41,7 +41,6 @@ class DeviceTelemetry(TelemetryPayload):
     lidar_error_code: int | None = None
     camera_connected: bool | None = None
     camera_temperature_status: int | None = None
-    # Jetson이 지금 적용 중인 설정 버전. 보고 전 Jetson과 호환되도록 없어도 받음
     settings_version: int | None = Field(default=None, ge=1)
 
 
@@ -164,6 +163,5 @@ class ModeCommand(BaseModel):
 
 
 class SettingsChangedCommand(BaseModel):
-    # Jetson은 이 알림을 받으면 설정 조회 API로 최신 값을 다시 읽음
     type: Literal["settings_changed"] = "settings_changed"
     settings_version: int

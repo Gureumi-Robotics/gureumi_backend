@@ -34,7 +34,6 @@ async def get_robot_settings(
             raise HTTPException(status_code=403, detail="다른 호기의 키입니다.")
 
     settings = await service.find_robot_settings(conn, robot_id)
-    # Jetson 응답에는 robot_id와 서버 전용 설정을 뺌
     if settings is not None:
         for key in ("robot_id", *service.SERVER_ONLY_SETTINGS):
             settings.pop(key)

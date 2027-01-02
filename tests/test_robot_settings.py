@@ -13,7 +13,6 @@ from helpers import PASSWORD, login, new_client, run_sql
 
 ROBOT_ID = 101
 WEB_FIELDS = set(RobotSettings.model_fields)
-# Jetson 응답 = 웹 응답에서 호기 번호, 서버 전용 설정, 웹 전용 정보를 뺀 것
 JETSON_FIELDS = WEB_FIELDS - {"robot_id", "applied_settings_version", "can_edit"} - SERVER_ONLY_SETTINGS
 
 

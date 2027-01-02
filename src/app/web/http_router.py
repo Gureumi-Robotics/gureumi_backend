@@ -64,14 +64,12 @@ async def update_robot_settings(
     if not await has_robot_permission(conn, user.model_dump(), robot_id, "settings"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "호기 설정 수정 권한이 없습니다.")
 
-    # null로 보낸 항목은 바꾸지 않음 (사용자 수정 API와 같은 규칙)
     values = body.model_dump(exclude_none=True)
     settings = await robot_service.update_robot_settings(conn, robot_id, values)
     if settings is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "호기를 찾을 수 없습니다.")
 
     connection: RobotConnection = request.app.state.robot_connection
-    # 서버 전용 설정만 바뀌었거나 연결된 로봇이 다른 호기면 알리지 않음
     if values.keys() - robot_service.SERVER_ONLY_SETTINGS and connection.robot_id == robot_id:
         try:
             await connection.send_command(

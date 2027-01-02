@@ -28,9 +28,7 @@ class RobotSettings(BaseModel):
     video_before_seconds: int
     video_after_seconds: int
     settings_version: int
-    # 로봇이 마지막으로 보고한 설정 버전. 보고가 없으면 None
     applied_settings_version: int | None
-    # 현재 사용자가 이 호기의 설정 수정 권한이 있는지
     can_edit: bool
 
 
@@ -38,7 +36,6 @@ PositiveSetting = Annotated[FiniteFloat, Field(gt=0)]
 
 
 class RobotSettingsUpdate(BaseModel):
-    # 모르는 칸(settings_version, robot_id 포함)은 거절
     model_config = ConfigDict(extra="forbid")
 
     wheel_radius_cm: PositiveSetting | None = None

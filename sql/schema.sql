@@ -27,8 +27,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 호기별 세팅 데이터. 기본값은 노션 설정 항목 표의 기본값(안)
--- settings_version: 저장할 때마다 1씩 올라감. Jetson이 보고한 값과 비교해 적용 여부를 판단
+-- 호기별 세팅 데이터
 CREATE TABLE IF NOT EXISTS robot_settings
 (
     robot_id                     INTEGER PRIMARY KEY,

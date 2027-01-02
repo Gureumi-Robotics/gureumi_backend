@@ -276,7 +276,6 @@ class RobotControlState:
         logger.info("robot.control_released user=%s", user_id)
 
 
-# 서버에서만 쓰고 Jetson에는 보내지 않는 설정
 SERVER_ONLY_SETTINGS = frozenset({"battery_low_voltage_v", "camera_warning_temperature_c"})
 
 
