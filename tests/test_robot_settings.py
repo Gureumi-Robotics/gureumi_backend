@@ -313,7 +313,7 @@ async def test_settings_are_saved_when_notify_fails(username, restore_settings, 
 def test_connected_jetson_receives_settings_changed(username, restore_settings):
     set_role(username, "admin")
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         client.post("/auth/login", json={"username": username, "password": PASSWORD})
         with client.websocket_connect(f"/ws/robot?robot_id={ROBOT_ID}") as jetson:
             response = client.patch(f"/robot-settings/{ROBOT_ID}", json={"max_speed_m_s": 0.3})
