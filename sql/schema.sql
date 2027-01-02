@@ -73,3 +73,10 @@ CREATE TABLE IF NOT EXISTS robot_permissions (
     permission TEXT NOT NULL CHECK (permission IN ('view', 'control', 'settings')),
     PRIMARY KEY (user_id, robot_id, permission)
 );
+
+-- 호기별 Jetson 접속 키 (원문 없이 해시만 저장)
+CREATE TABLE IF NOT EXISTS robot_keys (
+    robot_id   INTEGER PRIMARY KEY REFERENCES robot_settings (robot_id),
+    key_hash   TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
