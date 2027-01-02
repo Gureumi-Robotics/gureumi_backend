@@ -19,6 +19,7 @@ from app.robot.schemas import (
     MotorCommand,
     RobotMode,
     SensorTelemetry,
+    SettingsChangedCommand,
     SpeedCommand,
 )
 
@@ -189,21 +190,28 @@ class RobotUnavailableError(Exception):
 class RobotConnection:
     def __init__(self) -> None:
         self._socket: WebSocket | None = None
+        self._robot_id: int | None = None
         self._send_lock = asyncio.Lock()
 
-    def register(self, websocket: WebSocket) -> bool:
+    @property
+    def robot_id(self) -> int | None:
+        return self._robot_id
+
+    def register(self, websocket: WebSocket, robot_id: int) -> bool:
         if self._socket is not None:
             return False
 
         self._socket = websocket
+        self._robot_id = robot_id
         return True
 
     def unregister(self, websocket: WebSocket) -> None:
         if self._socket is websocket:
             self._socket = None
+            self._robot_id = None
 
     async def send_command(
-        self, command: MotorCommand | ModeCommand | SpeedCommand
+        self, command: MotorCommand | ModeCommand | SpeedCommand | SettingsChangedCommand
     ) -> None:
         async with self._send_lock:
             socket = self._socket

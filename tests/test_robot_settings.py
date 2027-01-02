@@ -1,12 +1,15 @@
 import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.main import app
 from app.robot.schemas import DeviceMessage
-from app.robot.service import SERVER_ONLY_SETTINGS, RobotTelemetryState
+from app.robot.service import SERVER_ONLY_SETTINGS, RobotConnection, RobotTelemetryState
 from app.web.schemas import RobotSettings
-from helpers import login, new_client, run_sql
+from helpers import PASSWORD, login, new_client, run_sql
 
 ROBOT_ID = 101
 WEB_FIELDS = set(RobotSettings.model_fields)
@@ -18,6 +21,12 @@ JETSON_FIELDS = WEB_FIELDS - {"robot_id", "applied_settings_version", "can_edit"
 def telemetry():
     app.state.robot_telemetry = RobotTelemetryState()
     return app.state.robot_telemetry
+
+
+@pytest.fixture(autouse=True)
+def connection():
+    app.state.robot_connection = RobotConnection()
+    return app.state.robot_connection
 
 
 @pytest.mark.anyio
@@ -246,3 +255,69 @@ async def test_update_settings_for_unknown_robot(username):
         response = await client.patch("/robot-settings/0", json={"max_speed_m_s": 0.3})
 
     assert response.status_code == 404
+
+
+def connect_robot(connection: RobotConnection, robot_id: int = ROBOT_ID) -> SimpleNamespace:
+    socket = SimpleNamespace(send_json=AsyncMock())
+    connection.register(socket, robot_id)
+    return socket
+
+
+async def patch_as_admin(username: str, body: dict):
+    set_role(username, "admin")
+    async with new_client() as client:
+        await login(client, username)
+        return await client.patch(f"/robot-settings/{ROBOT_ID}", json=body)
+
+
+@pytest.mark.anyio
+async def test_robot_is_notified_when_jetson_setting_changes(username, restore_settings, connection):
+    socket = connect_robot(connection)
+
+    response = await patch_as_admin(username, {"max_speed_m_s": 0.3})
+
+    assert response.status_code == 200
+    socket.send_json.assert_awaited_once_with({"type": "settings_changed", "settings_version": 2})
+
+
+@pytest.mark.anyio
+async def test_robot_is_not_notified_for_server_only_setting(username, restore_settings, connection):
+    socket = connect_robot(connection)
+
+    response = await patch_as_admin(username, {"battery_low_voltage_v": 10.5})
+
+    assert response.status_code == 200
+    socket.send_json.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_other_robot_is_not_notified(username, restore_settings, connection):
+    socket = connect_robot(connection, robot_id=102)
+
+    response = await patch_as_admin(username, {"max_speed_m_s": 0.3})
+
+    assert response.status_code == 200
+    socket.send_json.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_settings_are_saved_when_notify_fails(username, restore_settings, connection):
+    socket = connect_robot(connection)
+    socket.send_json.side_effect = OSError
+
+    response = await patch_as_admin(username, {"max_speed_m_s": 0.3})
+
+    assert response.status_code == 200
+    assert saved_settings() == (0.3, 2)
+
+
+def test_connected_jetson_receives_settings_changed(username, restore_settings):
+    set_role(username, "admin")
+
+    with TestClient(app) as client:
+        client.post("/auth/login", json={"username": username, "password": PASSWORD})
+        with client.websocket_connect(f"/ws/robot?robot_id={ROBOT_ID}") as jetson:
+            response = client.patch(f"/robot-settings/{ROBOT_ID}", json={"max_speed_m_s": 0.3})
+
+            assert response.status_code == 200
+            assert jetson.receive_json() == {"type": "settings_changed", "settings_version": 2}

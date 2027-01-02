@@ -60,7 +60,7 @@ async def receive_robot_signal(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    if not connection.register(websocket):
+    if not connection.register(websocket, robot_id):
         await websocket.close()
         return
 

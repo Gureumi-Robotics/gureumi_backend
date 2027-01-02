@@ -161,3 +161,9 @@ class SpeedCommand(BaseModel):
 class ModeCommand(BaseModel):
     type: Literal["mode_command"]
     mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+
+
+class SettingsChangedCommand(BaseModel):
+    # Jetson은 이 알림을 받으면 설정 조회 API로 최신 값을 다시 읽음
+    type: Literal["settings_changed"] = "settings_changed"
+    settings_version: int

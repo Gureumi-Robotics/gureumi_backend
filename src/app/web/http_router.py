@@ -6,8 +6,8 @@ from app.auth.dependencies import get_current_user
 from app.auth.schemas import UserResponse
 from app.database import get_db
 from app.robot import service as robot_service
-from app.robot.schemas import DeviceMessage
-from app.robot.service import RobotTelemetryState
+from app.robot.schemas import DeviceMessage, SettingsChangedCommand
+from app.robot.service import RobotConnection, RobotTelemetryState, RobotUnavailableError
 from app.users.service import has_robot_permission
 from app.web.schemas import RobotSettings, RobotSettingsUpdate
 
@@ -69,6 +69,17 @@ async def update_robot_settings(
     settings = await robot_service.update_robot_settings(conn, robot_id, values)
     if settings is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "호기를 찾을 수 없습니다.")
+
+    connection: RobotConnection = request.app.state.robot_connection
+    # 서버 전용 설정만 바뀌었거나 연결된 로봇이 다른 호기면 알리지 않음
+    if values.keys() - robot_service.SERVER_ONLY_SETTINGS and connection.robot_id == robot_id:
+        try:
+            await connection.send_command(
+                SettingsChangedCommand(settings_version=settings["settings_version"])
+            )
+        except RobotUnavailableError:
+            # 저장은 유지. 로봇은 다음 실행 때 최신 값을 조회함
+            pass
 
     return _with_status(request, settings, can_edit=True)
 
