@@ -41,6 +41,7 @@ class DeviceTelemetry(TelemetryPayload):
     lidar_error_code: int | None = None
     camera_connected: bool | None = None
     camera_temperature_status: int | None = None
+    settings_version: int | None = Field(default=None, ge=1)
 
 
 class DriveTelemetry(TelemetryPayload):
@@ -159,3 +160,8 @@ class SpeedCommand(BaseModel):
 class ModeCommand(BaseModel):
     type: Literal["mode_command"]
     mode: Literal[RobotMode.MANUAL, RobotMode.AUTO]
+
+
+class SettingsChangedCommand(BaseModel):
+    type: Literal["settings_changed"] = "settings_changed"
+    settings_version: int

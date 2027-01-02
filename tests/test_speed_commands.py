@@ -15,7 +15,7 @@ from helpers import fake_db, fake_websocket, run_commands
 def test_speed_command_reaches_robot_as_specified(level):
     socket = SimpleNamespace(send_json=AsyncMock())
     connection = RobotConnection()
-    connection.register(socket)
+    connection.register(socket, 101)
     message = {"type": "speed_command", "speed_level": level}
 
     run_commands([message], connection)
@@ -90,7 +90,7 @@ def test_unavailable_robot_does_not_replay_speed_after_reconnecting():
         try:
             await real_send(command)
         except RobotUnavailableError:
-            connection.register(socket)
+            connection.register(socket, 101)
             raise
 
     connection.send_command = send_and_connect

@@ -25,6 +25,7 @@ DEVICE = {
         "lidar_error_code": -1,
         "camera_connected": True,
         "camera_temperature_status": 3,
+        "settings_version": 1,
     },
 }
 DRIVE = {
